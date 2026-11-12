@@ -58,6 +58,19 @@ A passing test run ends with `Ran 82 tests` and `OK (skipped=1)`: the eight test
 
 The tool and the video library are separate on each machine, and that is fine. The learning folder is the part worth sharing, so each agent can read what the other learned: make it its own private git repository, or put it in a synced folder, and point `-LearningDir` at it on both machines. Each agent writes only its own tree (`Claude\` or `Codex\`) and the shared `Sessions\` folder, so the two do not collide.
 
+## Optional: a code map (Trail-Code, formerly Graft)
+
+watch-video does not need a code map and runs the same without one. A map matters only when your agents start changing the tool's own code: it lets them trace which functions call which before they edit, instead of guessing.
+
+If you already run Trail-Code, add this folder the way you add any repository of yours. Names to know, checked on 2026-11-11:
+
+- The project is `trailhq/Trail-Code` on GitHub (it was named Graft; the old address redirects).
+- The npm package is still `@nanonets/graft`, version 0.29.0, and the command is still `graft`.
+- Run it from the tool folder (`C:\Tools\watch-video`). `graft --help` and the Trail-Code README are the authority on the current commands; this package was built on a machine running 0.18.0, where `graft init` wires the agents and builds the map, and `graft check` reports whether it is current.
+- The map it writes (a `graft` folder) is a cache. It can be rebuilt at any time and is no part of this package.
+
+After any change to `watch_video.py`, run the tests before using it again.
+
 ## Limits to know
 
 - YouTube links and local files only. English captions only.
