@@ -1,0 +1,14 @@
+# Proven together on Windows 11, Python 3.13. yt-dlp floats upward on purpose: YouTube changes break old versions.
+yt-dlp>=2026.10.26
+faster-whisper==1.2.1
+ctranslate2==4.8.5
+av==19.0.2
+numpy==2.5.4
+pillow==13.0.0
+onnxruntime==1.31.1
+huggingface_hub==2.4.0
+tokenizers==0.23.3
+# GPU runtime for NVIDIA cards. Harmless without one: the tool falls back to the CPU.
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cudnn-cu12==9.28.1.4
+nvidia-cuda-nvrtc-cu12==12.9.86

@@ -1,0 +1,73 @@
+# watch-video
+
+Lets a coding agent (Claude Code, Codex) "watch" a video and learn from it, with a study workflow that argues each lesson through with you before it changes how your agents work.
+
+An agent cannot play video. This tool turns one YouTube link or one local video file into a folder holding a transcript with a time on every word, still frames named by the moment they appeared, one contact sheet per minute, and an index lining the two up. The agent reads the words, looks at what was on screen while they were spoken, and checks one against the other.
+
+Everything runs on your own machine. A downloaded YouTube file is deleted when the run ends.
+
+| In this repository | What it is |
+|---|---|
+| `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
+| `tests\` | 89 tests, run against five small generated test videos that ship with them. |
+| `setup.ps1` | One-command Windows setup. |
+| `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
+| `learning\` | The study workflow: the agent's standing instructions and the note templates. |
+| `docs\BUILD-OUTLINE.md` | The whole design explained in plain terms, including where it goes wrong. Read this to understand it. |
+
+## What you need
+
+- Windows 10 or 11.
+- A coding agent that can run commands and open images: Claude Code (or the Claude desktop app's Code tab), or Codex desktop or CLI. The chat websites cannot do this.
+- About 6 GB of disk for the packages and the speech model, plus room for your video library.
+- An NVIDIA graphics card makes transcription fast. Without one it still works on the CPU, much slower.
+
+- Read access to this private repository, and git signed in to GitHub on the machine (`gh auth login`).
+
+What setup fetches, and from where: Python 3.13 and ffmpeg through winget if they are missing (it accepts the winget source and package agreements for you), the Python packages from PyPI (about 1.5 GB), and on the first test or first video the speech model from Hugging Face (about 3 GB, once). After that the only network use is fetching the video from YouTube.
+
+## Install
+
+One machine, one agent, one brief. Paste the matching brief to the agent on that machine. Change the two folders to suit.
+
+### Brief for Claude
+
+> Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and `setup.ps1` before running anything, and tell me what setup will change on this machine. Then run this in PowerShell:
+> `powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent claude -LearningDir "C:\AI Learning"`
+> Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each take several minutes: run them in the background and wait for them to finish. If setup times out, run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, and the test totals (ran, failed, skipped). Change no file in the repository. If any step fails, stop and show me the exact error.
+
+### Brief for Codex
+
+> Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and `setup.ps1` before running anything, and tell me what setup will change on this machine. Then run this in PowerShell:
+> `powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent codex -LearningDir "C:\AI Learning"`
+> Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each take several minutes: run them in the background and wait for them to finish. If setup times out, run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, and the test totals (ran, failed, skipped). Change no file in the repository. If any step fails, stop and show me the exact error.
+
+Then restart the agent app so it loads the skill.
+
+Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. Running setup again is safe.
+
+A passing test run ends with `Ran 82 tests` and `OK (skipped=1)`: the eight tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
+
+## Use
+
+**Just watch a video.** In any folder, tell the agent: "Watch this video: <link>". It runs the tool, reads the folder, and reports.
+
+**Study a video.** Open the agent in your learning folder (`C:\AI Learning` above) and give it a link. The instructions there (`AGENTS.md`) make it check how old the video is, write a note with every candidate lesson and its timestamp, say what is new and what does not fit, record the sources, and then stop and talk it through with you. Nothing changes in your agents' instructions without your approval, written down as a numbered decision. One rule to expect: a video posted more than 8 months ago is studied only when you waive the rule for it, because advice about AI tools goes stale quickly.
+
+## Two agents on two computers
+
+The tool and the video library are separate on each machine, and that is fine. The learning folder is the part worth sharing, so each agent can read what the other learned: make it its own private git repository, or put it in a synced folder, and point `-LearningDir` at it on both machines. Each agent writes only its own tree (`Claude\` or `Codex\`) and the shared `Sessions\` folder, so the two do not collide.
+
+## Limits to know
+
+- YouTube links and local files only. English captions only.
+- Proven by eye on short screen-recording videos with a presenter. Unproven on videos over 15 minutes, two-person podcasts, and drawing-heavy videos.
+- A caption, a whiteboard or a small held object over a talking head can be missed by the kept frames. Nothing is thrown away unseen: dropped frames are on their own contact sheets.
+- The Codex skill is the same text as the Claude one and is less proven in practice.
+- Downloading from YouTube is restricted by YouTube's terms. This tool is for private study: it keeps the video file only for the length of the run and sends nothing anywhere.
+
+The full list is in the header of `watch_video.py` and in Part 4 of `docs\BUILD-OUTLINE.md`.
+
+## Status
+
+Private repository. No licence has been chosen, so all rights are reserved for now.
