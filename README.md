@@ -44,6 +44,20 @@ One machine, one agent, one brief. Paste the matching brief to the agent on that
 
 Then restart the agent app so it loads the skill.
 
+### Without git: Download ZIP
+
+If the machine is not signed in to GitHub, get the files through the browser:
+
+1. In a private browser window, sign in to GitHub, open the repository, choose **Code**, then **Download ZIP**. Close the window when it finishes.
+2. Unzip it and rename the folder so the path is `C:\Tools\watch-video` (the ZIP unpacks as `watch-video-main`). Unzip it anywhere except the Temp folder: the tool clears old folders there whose names start with `watch-video-`.
+3. Paste this brief (use `-Agent codex` on the Codex machine):
+
+> The folder `C:\Tools\watch-video` already holds the watch-video repository. Read `README.md` and `setup.ps1` there before running anything, and tell me what setup will change on this machine. Then run this in PowerShell:
+> `powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent claude -LearningDir "C:\AI Learning"`
+> Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each take several minutes: run them in the background and wait for them to finish. If setup times out, run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, and the test totals (ran, failed, skipped). If any step fails, stop and show me the exact error.
+
+A ZIP is a snapshot. To get a later fix, download it again, unzip over the same folder, and run setup again.
+
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. Running setup again is safe.
 
 A passing test run ends with `Ran 82 tests` and `OK (skipped=1)`: the eight tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
