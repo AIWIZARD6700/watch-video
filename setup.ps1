@@ -4,12 +4,12 @@ Sets up watch-video on this Windows machine. Safe to run again.
   powershell -ExecutionPolicy Bypass -File setup.ps1 -Agent claude
   powershell -ExecutionPolicy Bypass -File setup.ps1 -Agent codex -Library "E:\Video Library" -LearningDir "C:\Notes\AI Learning"
 
--Agent        claude, codex, both or none: whose skill folder gets the watch-video skill.
+-Agent        claude, codex, both or none: whose skill folder gets the watch-video and grilling skills.
 -Library      where video folders are written. Default: D:\Video Library, or <home>\Video Library with no D: drive.
 -LearningDir  where the learning workflow folders go. Left out: no learning folders are made.
 
 What it changes: creates .venv here; installs Python 3.13 and ffmpeg with winget only if they are missing;
-writes <agent home>\skills\watch-video\SKILL.md (an existing one is backed up beside it first);
+writes <agent home>\skills\watch-video and <agent home>\skills\grilling (an existing file that differs is backed up beside it first);
 creates folders under -LearningDir and never overwrites a file there.
 #>
 param(
@@ -97,17 +97,23 @@ $skill = $skill.Replace('{{PYTHON}}', $vpy).Replace('{{SCRIPT}}', (Join-Path $ro
 $homes = @{ claude = $ClaudeHome; codex = $CodexHome }
 $agents = @()
 if ($Agent -eq 'both') { $agents = 'claude', 'codex' } elseif ($Agent -ne 'none') { $agents = , $Agent }
-foreach ($a in $agents) {
-    $dir = Join-Path $homes[$a] 'skills\watch-video'
-    $file = Join-Path $dir 'SKILL.md'
-    New-Item -ItemType Directory -Force $dir | Out-Null
-    if ((Test-Path -LiteralPath $file) -and ([IO.File]::ReadAllText($file) -cne $skill)) {
+function Install-File($file, $text) {
+    New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($file)) | Out-Null
+    if ((Test-Path -LiteralPath $file) -and ([IO.File]::ReadAllText($file) -cne $text)) {
         $bak = "$file.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
         Copy-Item -LiteralPath $file $bak
-        Say "an earlier skill file was kept as $bak"
+        Say "an earlier file was kept as $bak"
     }
-    [IO.File]::WriteAllText($file, $skill, $utf8)
-    Say "skill written for ${a}: $file"
+    [IO.File]::WriteAllText($file, $text, $utf8)
+}
+foreach ($a in $agents) {
+    $skills = Join-Path $homes[$a] 'skills'
+    Install-File (Join-Path $skills 'watch-video\SKILL.md') $skill
+    # The grilling skill is Matt Pocock's (MIT); it is copied unchanged with its licence. See grilling\SOURCE.txt.
+    foreach ($f in 'SKILL.md', 'agents\openai.yaml', 'LICENSE', 'SOURCE.txt') {
+        Install-File (Join-Path $skills "grilling\$f") ([IO.File]::ReadAllText((Join-Path $root "grilling\$f"), $utf8))
+    }
+    Say "skills written for ${a}: watch-video and grilling, in $skills"
 }
 
 # 4. The learning workflow folders (never overwrites)

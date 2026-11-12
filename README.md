@@ -13,6 +13,7 @@ Everything runs on your own machine. A downloaded YouTube file is deleted when t
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `learning\` | The study workflow: the agent's standing instructions and the note templates. |
+| `grilling\` | The planning skill by Matt Pocock (MIT), unchanged, with its licence. Setup installs it beside the watch-video skill. |
 | `docs\BUILD-OUTLINE.md` | The whole design explained in plain terms, including where it goes wrong. Read this to understand it. |
 
 ## What you need
@@ -67,6 +68,16 @@ A passing test run ends with `Ran 82 tests` and `OK (skipped=1)`: the eight test
 **Just watch a video.** In any folder, tell the agent: "Watch this video: <link>". It runs the tool, reads the folder, and reports.
 
 **Study a video.** Open the agent in your learning folder (`C:\AI Learning` above) and give it a link. The instructions there (`AGENTS.md`) make it check how old the video is, write a note with every candidate lesson and its timestamp, say what is new and what does not fit, record the sources, and then stop and talk it through with you. Nothing changes in your agents' instructions without your approval, written down as a numbered decision. One rule to expect: a video posted more than 8 months ago is studied only when you waive the rule for it, because advice about AI tools goes stale quickly.
+
+**Plan something.** Tell the agent "grill me on this plan" or, in the learning folder, "plan this". The `grilling` skill interviews you in rounds of numbered questions, each with the agent's recommended answer, worded so "yes" accepts it. It looks up facts itself and leaves the decisions to you, and it does not act until you confirm you both understand the same thing.
+
+Three habits make it work, from its author's own video on using it ("9 Things People Get Wrong With My /grill-* skills", posted 2026-05-25, https://www.youtube.com/watch?v=UzMNBN6xLLA):
+
+- Steer it. Cut off questions that are out of scope; it is a conversation, not an interview you must sit through.
+- When a question can only be answered by seeing something (how a screen should feel), stop the talk, have a separate session build a throwaway to answer it, and bring the answer back.
+- Keep the plan small enough to finish. A very large plan hides the hard questions; plan a foundation, build it, then plan the next piece.
+
+The skill is by Matt Pocock, from https://github.com/mattpocock/skills, under the MIT licence. It is included unchanged; `grilling\SOURCE.txt` has the exact source and `grilling\LICENSE` the licence.
 
 ## Two agents on two computers
 
