@@ -24,7 +24,7 @@ Everything runs on your own machine. A downloaded YouTube file is deleted when t
 - About 6 GB of disk for the packages and the speech model, plus room for your video library.
 - An NVIDIA graphics card makes transcription fast. Without one it still works on the CPU, much slower.
 
-- Read access to this private repository, and git signed in to GitHub on the machine (`gh auth login`).
+- git, to clone the repository. Without git, use Download ZIP below.
 
 What setup fetches, and from where: Python 3.13 and ffmpeg through winget if they are missing (it accepts the winget source and package agreements for you), the Python packages from PyPI (about 1.5 GB), and on the first test or first video the speech model from Hugging Face (about 3 GB, once). After that the only network use is fetching the video from YouTube.
 
@@ -48,9 +48,9 @@ Then restart the agent app so it loads the skill.
 
 ### Without git: Download ZIP
 
-If the machine is not signed in to GitHub, get the files through the browser:
+If the machine has no git, get the files through the browser:
 
-1. In a private browser window, sign in to GitHub, open the repository, choose **Code**, then **Download ZIP**. Close the window when it finishes.
+1. Open https://github.com/AIWIZARD6700/watch-video, choose **Code**, then **Download ZIP**.
 2. Unzip it and rename the folder so the path is `C:\Tools\watch-video` (the ZIP unpacks as `watch-video-main`). Unzip it anywhere except the Temp folder: the tool clears old folders there whose names start with `watch-video-`.
 3. Paste this brief (use `-Agent codex` on the Codex machine):
 
@@ -107,6 +107,8 @@ After any change to `watch_video.py`, run the tests before using it again.
 
 The full list is in the header of `watch_video.py` and in Part 4 of `docs\BUILD-OUTLINE.md`.
 
-## Status
+## Licence and status
 
-Private repository. No licence has been chosen, so all rights are reserved for now.
+MIT: see `LICENSE`. Use it, change it, share it; keep the notice. It comes with no warranty. The `grilling` folder is Matt Pocock's work under its own MIT licence, in `grilling\LICENSE`.
+
+Setup installs software on your machine and has been run on only a few Windows machines. Read `setup.ps1` before you run it; the install briefs above tell your agent to do the same and to say what it will change.
