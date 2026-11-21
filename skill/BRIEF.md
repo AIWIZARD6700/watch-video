@@ -9,12 +9,20 @@ Before writing, ask these together in one message. Skip any the user's request a
 1. What is the brief for: AI or a human to learn from, to teach others, or curiosity?
 2. How should it read: plain working style, the video's own energy, or a voice you name?
 3. Are there more videos on this topic to watch before I build it?
-4. How deep should it go? Give these as examples: an overview (one page, the main points only), a working brief (the length given under its structure below, every claim with its time), or a full treatment (every claim, every example, pictures throughout, a glossary, as long as it takes).
+4. How deep should it go? Give these as examples: an overview (one page, the main points only), a working brief (a length that grows with the video, every claim with its time), or a full treatment (every claim, every example, pictures throughout, a glossary, as long as it takes).
 5. PDF or Word?
 
 Format. The brief is a PDF unless the user chooses Word, and both when they ask for both. A Markdown brief only when the user asks for Markdown in so many words; then write `<topic>.md` in place of the page and the PDF or Word file, run no script, and keep every rule below.
 
-Purpose picks the structure below. Depth sets the length; the lengths below are the working-brief default. Voice is the user's choice alone: it follows their answer, whatever the purpose and whatever the video feels like. Start the tool on the first video while the questions are open, and wait for the answers before writing.
+Purpose picks the structure below. Voice is the user's choice alone: it follows their answer, whatever the purpose and whatever the video feels like. Start the tool on the first video while the questions are open, and wait for the answers before writing.
+
+Length. Depth and the length of the videos set it together; several videos count as their total length.
+
+- Overview: one page, whatever the length.
+- Working brief: for learning, about one page for each 30 minutes watched; for teaching, about one and a half; for an explainer, as long as the references need. Never under one page.
+- Full treatment: as long as it takes.
+
+Pictures and tables count toward the length. The rate is where to aim, never a quota: a thin video gets a shorter brief. Ask before passing ten pages.
 
 ## 2. Watch every video first
 
@@ -40,7 +48,7 @@ Then make the file with the command in SKILL.md step 5, `--pdf` or `--docx`. The
 
 ### Structure by purpose
 
-**Learning** (for an AI or a person to learn from; about two pages as a working brief)
+**Learning** (for an AI or a person to learn from)
 
 1. What it is and why it matters to the reader's work, in three to five sentences.
 2. Each claim in order: the claim in plain words, the problem it answers, their solution, how it worked for them.
@@ -48,7 +56,7 @@ Then make the file with the command in SKILL.md step 5, `--pdf` or `--docx`. The
 4. What to test on the reader's own work, and how they would know.
 5. Books, links, repos and people the video recommends.
 
-**Teaching** (for someone else's class; three to five pages as a working brief)
+**Teaching** (for someone else's class)
 
 1. Who it is for, and what they will be able to do afterwards.
 2. The ideas in teaching order, simplest first, each with the clip times that show it.
@@ -57,7 +65,7 @@ Then make the file with the command in SKILL.md step 5, `--pdf` or `--docx`. The
 5. Questions or an exercise for the group.
 6. Instructor's cue list: every clip worth playing, start to end time, and why.
 
-**Explainer** (curiosity; as a working brief, as long as the references need, and ask before passing ten pages)
+**Explainer** (curiosity)
 
 1. The short version: plot or point in plain words.
 2. What a newcomer needs to know first.
