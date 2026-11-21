@@ -9,7 +9,8 @@ Sets up watch-video on this Windows machine. Safe to run again.
 -LearningDir  where the learning workflow folders go. Left out: no learning folders are made.
 
 What it changes: creates .venv here; installs Python 3.13 and ffmpeg with winget only if they are missing;
-writes <agent home>\skills\watch-video (SKILL.md and BRIEF.md; an existing file that differs is backed up beside it first);
+writes <agent home>\skills\watch-video (SKILL.md, with the paths of this folder's Python, watch_video.py and
+make_brief.py filled in, and BRIEF.md; an existing file that differs is backed up beside it first);
 creates folders under -LearningDir and never overwrites a file there.
 #>
 param(
@@ -85,7 +86,7 @@ if (-not (Test-Path -LiteralPath $vpy)) {
 Say 'installing packages (the first run downloads about 1.5 GB)'
 & $vpy -m pip install --disable-pip-version-check -q -r (Join-Path $root 'requirements.txt')
 if ($LASTEXITCODE -ne 0) { throw 'pip install failed; the lines above say why' }
-$gpus = & $vpy -c "import yt_dlp, faster_whisper, numpy, PIL, ctranslate2; print(ctranslate2.get_cuda_device_count())"
+$gpus = & $vpy -c "import yt_dlp, faster_whisper, numpy, PIL, docx, ctranslate2; print(ctranslate2.get_cuda_device_count())"
 if ($LASTEXITCODE -ne 0) { throw 'the packages installed but do not import' }
 if ("$gpus".Trim() -eq '0') { Say 'no NVIDIA GPU found: transcription will run on the CPU (works, much slower)' } else { Say 'NVIDIA GPU found: transcription will use it' }
 
@@ -93,7 +94,7 @@ if ("$gpus".Trim() -eq '0') { Say 'no NVIDIA GPU found: transcription will run o
 $libraryArg = ''
 if ($Library) { $libraryArg = ' --library "' + $Library + '"' }
 $skill = [IO.File]::ReadAllText((Join-Path $root 'skill\SKILL.md'), $utf8)
-$skill = $skill.Replace('{{PYTHON}}', $vpy).Replace('{{SCRIPT}}', (Join-Path $root 'watch_video.py')).Replace('{{LIBRARY_ARG}}', $libraryArg)
+$skill = $skill.Replace('{{PYTHON}}', $vpy).Replace('{{SCRIPT}}', (Join-Path $root 'watch_video.py')).Replace('{{LIBRARY_ARG}}', $libraryArg).Replace('{{BRIEF_SCRIPT}}', (Join-Path $root 'make_brief.py'))
 $briefFile = Join-Path $root 'skill\BRIEF.md'
 $brief = $null
 if (Test-Path -LiteralPath $briefFile) { $brief = [IO.File]::ReadAllText($briefFile, $utf8) } else { Say 'skill\BRIEF.md is missing from this checkout, so BRIEF.md is not installed. Get a newer copy of the repository.' }
@@ -140,5 +141,6 @@ if ($restart) {
 }
 Say 'done. Next, run the tests in PowerShell (the first run downloads the 3 GB speech model):'
 Say "  & `"$vpy`" `"$(Join-Path $root 'tests\test_watch_video.py')`""
+Say "  & `"$vpy`" `"$(Join-Path $root 'tests\test_make_brief.py')`""
 if ($restart) { Say 'Then restart your agent app so it can see ffmpeg.' }
 if ($agents) { Say 'Restart your agent app so it loads the new skill.' }

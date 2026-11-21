@@ -24,7 +24,8 @@ Everything runs on your own machine. A downloaded video file is deleted when the
 | In this repository | What it is |
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
-| `tests\` | 140 tests, run against five small generated test videos that ship with them. |
+| `make_brief.py` | Turns the agent's brief page into the file a reader gets: a PDF (printed by Microsoft Edge) or a Word document. |
+| `tests\` | 147 tests for the tool, run against five small generated test videos that ship with them, and 7 for `make_brief.py`. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
@@ -86,7 +87,7 @@ A ZIP is a snapshot. To get a later fix, download it again, unzip over the same 
 
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. Running setup again is safe.
 
-A passing test run ends with `Ran 140 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
+A passing test run of the tool ends with `Ran 147 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped. The brief script's run ends with `Ran 18 tests` and `OK` (its four tests that run Microsoft Edge are skipped, and say why, on a machine without it).
 
 ## Use
 
@@ -113,7 +114,7 @@ After any change to `watch_video.py`, run the tests before using it again.
 
 ## Limits to know
 
-- One `https` video link from a public site, or a local file. A link with a username or password, a port other than 443 or an IP address for its host is refused, and so are playlists, pages with several videos, and live streams. English captions only.
+- One `https` video link from a public site, or a local file. A link with a username or password, a port other than 443 or an IP address for its host is refused, and so are playlists, pages with several videos, and live streams. The site's captions are taken in the video's own language, or in English when they were written by a person; a machine translation is never taken. The tool translates nothing: the agent writes its notes and briefs in your language and says the translation is its own.
 - While a link is fetched, every connection must be `https` and go to a public internet address, so a page cannot steer the tool into your own network. Downloads use yt-dlp's own Python code; ffmpeg is never handed a web address. A refusal ends the run with one line and nothing is kept.
 - An encrypted (AES-128) HLS stream, common on news sites, works: yt-dlp decrypts it in Python, and its key is fetched under the same rules as every other connection. A stream yt-dlp can only fetch through ffmpeg is refused, and the refusal says so in plain words.
 - A network that answers public names with private addresses (some proxies, DNS filters and company networks) is refused, because the tool cannot tell that from a page steering it into your network.

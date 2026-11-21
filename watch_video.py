@@ -37,7 +37,15 @@ Assumptions (named here so nobody has to dig):
   download leaves no file. Known limit: yt-dlp reads a page, and any gzip or deflate response, whole into memory.
   A network that answers public names with private addresses (some proxies, DNS filters and company networks) is
   refused by the address rule.
-- Captions: English only (en, en-orig, en-*), manual captions preferred over auto-generated.
+- Captions (pick_caption), in this order: a manual track in the video's original language; the site's automatic track
+  only when it is the original (YouTube's <lang>-orig, or on a site with no -orig keys an automatic track in the
+  original language); a manual English track; when the original language is unknown and the site offers exactly one
+  manual track, that one; otherwise none. A machine-translated automatic track is never taken, English included.
+  The original language is what yt-dlp reports (`language`, which is the chosen format's and is often absent, or an
+  -orig key); languages match on their first part, ignoring case. A caption key or language value is used only when
+  it has the shape of a language code (LANG_RE), because it is site-made text that reaches a request, a pattern, a
+  file name and the README. Saved as 01 transcript/captions.txt (a folder made by an earlier version has
+  youtube-captions.txt).
 - Video is fetched at up to 1080p; frames are scaled down to at most 1920 px wide.
 - "Date pulled" is today's date on this machine. "Posted" is when the site says the video went up: yt-dlp's
   `timestamp` (UNIX seconds, set only when the site gives a time and a zone), else its `upload_date` (YYYYMMDD, UTC)
@@ -55,7 +63,9 @@ Assumptions (named here so nobody has to dig):
   harmless duplicate.
 - The README's "Link or original path" is always the owner's checked link, never a link taken from the page.
 - Local files: folder is "YYYY-MM-DD <file stem> [<8-char sha256>]"; channel in the JSON is null.
-- Whisper language is auto-detected; VAD filter on so silence/music gives an empty transcript.
+- Whisper language is auto-detected (from the first 30 seconds of speech; the whole transcript is in that language)
+  and reported with faster-whisper's language_probability; both are null when no speech was found. VAD filter on so
+  silence/music gives an empty transcript. Nothing is translated.
 - Duplicate frames: a candidate is new when the worst 8x8 block of its 960x540 greyscale difference (mean absolute
   difference, 0-255) from the kept frames it could collapse into exceeds DUP_BLOCK_THRESHOLD. A match with the newest
   kept frame is always a duplicate; a match with one of the 2 older frames of the 3-frame window is a duplicate only
@@ -167,6 +177,8 @@ STAGE_PREFIX = ".watch-video-stage-"
 YOUTUBE_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be")
 LIST_PATH_PREFIXES = ("/playlist", "/channel/", "/c/", "/user/", "/@", "/feed", "/results", "/embed/videoseries")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+LANG_RE = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,4}")  # a language code (en, sr-orig, zh-Hans); nothing else
+NO_LANGUAGE = {"und", "zxx", "mul", "mis"}  # ISO 639 codes for undetermined, no speech, several, uncoded
 LINK_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 MAX_DURATION_SECONDS = 6 * 3600
 MAX_DOWNLOAD_BYTES = 4 * 10**9  # summed over every download of one run: video, audio, fragments, captions
@@ -321,16 +333,49 @@ def validate_video_id(video_id):
 
 # ---------- source acquisition ----------
 
+def lang_code(value):
+    """value when it has the shape of a language code, else None: caption keys and `language` are site-made text."""
+    return value if isinstance(value, str) and LANG_RE.fullmatch(value) else None
+
+
+def primary(code):
+    return code.split("-")[0].lower()
+
+
+def original_language(info):
+    """The first part of the video's spoken language as yt-dlp reports it, or None when it is unknown."""
+    for part in str(info.get("language") or "").split("+"):  # a merged video and audio choice joins two with +
+        if lang_code(part) and primary(part) not in NO_LANGUAGE:
+            return primary(part)
+    for key in info.get("automatic_captions") or {}:
+        if lang_code(key) and key.lower().endswith("-orig") and primary(key) not in NO_LANGUAGE:
+            return primary(key)
+    return None
+
+
 def pick_caption(info):
-    """Return (kind, language) for the best English captions, manual first, or (None, None)."""
-    for kind, key in (("manual", "subtitles"), ("auto", "automatic_captions")):
-        langs = info.get(key) or {}
-        for want in ("en", "en-orig", "en-US", "en-GB"):
-            if want in langs:
-                return kind, want
-        for lang in langs:
-            if lang.startswith("en"):
-                return kind, lang
+    """Return (kind, language) for the captions to take, in the order the module notes give, or (None, None)."""
+    orig = original_language(info)
+    manual = [k for k in (info.get("subtitles") or {}) if lang_code(k)]
+    auto = [k for k in (info.get("automatic_captions") or {}) if lang_code(k)]
+
+    def first(keys, lang):  # the plain code before a regional one (en before en-GB), then the site's order
+        same = [k for k in keys if primary(k) == lang]
+        return min(same, key=lambda k: k.lower() != lang) if same else None
+    if orig:
+        if first(manual, orig):
+            return "manual", first(manual, orig)
+        # YouTube marks its original automatic track -orig and adds a machine translation for every other language;
+        # it lists translations of a person's track as <target>-<source> (de-fr), so only an exact key is taken
+        keys = {k.lower(): k for k in auto}
+        has_orig = any(k.endswith("-orig") for k in keys)
+        pick = keys.get(f"{orig}-orig") if has_orig else keys.get(orig)
+        if pick:
+            return "auto", pick
+    if first(manual, "en"):
+        return "manual", first(manual, "en")
+    if not orig and len(info.get("subtitles") or {}) == 1 and manual:
+        return "manual", manual[0]
     return None, None
 
 
@@ -358,7 +403,8 @@ def parse_vtt(text):
 
 
 def fetch_captions(url, info, base, tmp):
-    """Captions are a bonus: any failure here warns and returns None, it never fails the run."""
+    """Captions are a bonus: any failure here warns and returns None, it never fails the run.
+    Returns {"cues", "kind", "language", "original"} or None."""
     kind, lang = pick_caption(info)
     if not lang:
         return None
@@ -370,7 +416,8 @@ def fetch_captions(url, info, base, tmp):
         with yt_dlp.YoutubeDL(opts) as y:
             y.download([url])
         vtts = sorted(tmp.glob("video*.vtt"))
-        return (parse_vtt(vtts[0].read_text(encoding="utf-8", errors="replace")) or None) if vtts else None
+        cues = parse_vtt(vtts[0].read_text(encoding="utf-8", errors="replace")) if vtts else None
+        return {"cues": cues, "kind": kind, "language": lang, "original": original_language(info)} if cues else None
     except Exception as e:  # noqa: BLE001 - captions must never fail the run
         log(f"warning: captions could not be fetched ({type(e).__name__}: {str(e).strip()[:200]}); continuing without them")
         return None
@@ -770,7 +817,8 @@ def resolve_model_path():
 
 
 def transcribe(media):
-    """Returns (device, language, segments). GPU first, CPU if the GPU path fails."""
+    """Returns (device, language, language_probability, segments); the language is None when no speech was found.
+    GPU first, CPU if the GPU path fails."""
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     add_cuda_dlls()
     from faster_whisper import WhisperModel
@@ -791,7 +839,9 @@ def transcribe(media):
                 out.append({"id": len(out), "start": round(s.start, 3), "end": round(s.end, 3), "text": text,
                             "words": [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word.strip()}
                                       for w in (s.words or [])]})
-            return device, info.language, out
+            if not out:  # Whisper names a language even for silence or music
+                return device, None, None, out
+            return device, info.language, round(info.language_probability, 3), out
         except Exception as e:  # noqa: BLE001 - any GPU failure must fall through to CPU
             log(f"transcription on {device} failed: {type(e).__name__}: {e}")
             if device == "cpu":
@@ -1199,8 +1249,26 @@ def build_index(title, segments, frames, duration, stretches=()):
     return "\n".join(lines)
 
 
+def caption_note(captions, youtube):
+    """What 01 transcript/captions.txt holds: the site, the kind and the language taken (both checked by LANG_RE)."""
+    site = "YouTube" if youtube else "the site"
+    if not captions:
+        return (f"{site}'s own captions with times (none in the video's language or in English were found or "
+                f"fetched, so the file is absent)")
+    lang, orig = captions["language"], captions["original"]
+    if captions["kind"] == "auto":
+        return f"{site}'s own automatic (speech recognition) captions with times, in `{lang}`, the video's original language"
+    if orig and primary(lang) == orig:
+        return f"{site}'s own captions with times, written by a person, in `{lang}`, the video's original language"
+    if orig:
+        return (f"captions from {site} with times, in `{lang}`: a translation by a person, not the video's original "
+                f"language `{orig}`")
+    return (f"captions from {site} with times, written by a person, in `{lang}` (the language as the site names it); "
+            f"{site} does not report the video's original language, so they may be a translation")
+
+
 def build_readme(meta, duration, device, has_audio, fallback, has_speech, captions, interval, n_frames, source_kept,
-                 by_kind):
+                 by_kind, language=None, language_probability=None):
     kinds = "; ".join(f"{k}: kept {v['kept']}, dropped {v['dropped']}, stretches {v['stretches']}"
                       for k, v in by_kind.items())
     path_note = (f"\nLibrary note: D: was not connected, so this folder was written to the C: fallback and is "
@@ -1211,6 +1279,8 @@ def build_readme(meta, duration, device, has_audio, fallback, has_speech, captio
     else:
         transcript_line = f"- Transcribed with: faster-whisper {MODEL_NAME} on {device}"
         speech_line = "yes" if has_speech else "no, the transcript is empty and the index is built from frames alone"
+    spoken = (f"`{language}`, detected by the speech model (probability {language_probability:.2f}); the transcript is "
+              f"in this language" if language else "none, no speech found")
     return f"""# {meta['title']}
 
 - Link or original path: {meta['origin'] if source_kept else one_line(meta['origin'])}
@@ -1220,6 +1290,7 @@ def build_readme(meta, duration, device, has_audio, fallback, has_speech, captio
 - Date pulled: {date.today().isoformat()}
 {transcript_line}
 - Speech found: {speech_line}
+- Spoken language: {spoken}
 - Frames kept: {n_frames} (sampling interval {interval:g} s plus scene changes, near-identical pictures collapsed)
 - Frames by kind: {kinds}
 - Known limit: paper or a whiteboard filmed by a camera, a caption or text overlay over a camera picture, a still
@@ -1231,7 +1302,7 @@ def build_readme(meta, duration, device, has_audio, fallback, has_speech, captio
 
 - `01 transcript/transcript.json`: segments with start, end, text and a start and end time on every word.
 - `01 transcript/transcript.txt`: one line per segment, `[HH:MM:SS] text`.
-- `01 transcript/youtube-captions.txt`: {"YouTube's" if meta.get('youtube', True) else "the site's"} own captions with times{'' if captions else ' (none were found or fetched, so the file is absent)'}.
+- `01 transcript/captions.txt`: {caption_note(captions, meta.get('youtube', True))}.
 - `02 frames/`: still frames named by the time they appeared (`HHhMMmSSsmmm.jpg`); `frames.json` lists each with how long it stayed on screen.
 - `03 sheets/`: one grid image per minute of video, the time drawn on every tile.
 - `04 index.md`: speech and frames lined up in time order; each stretch's kind is labelled where it begins, and a
@@ -1422,18 +1493,19 @@ def process(args, library, fallback, tmp):
             d.mkdir()
         if has_audio:
             log("transcribing")
-            device, language, segments = transcribe(video)
-            transcript = {"transcribed": True, "model": MODEL_NAME, "device": device, "language": language}
+            device, language, probability, segments = transcribe(video)
+            transcript = {"transcribed": True, "model": MODEL_NAME, "device": device, "language": language,
+                          "language_probability": probability}
         else:
-            device, segments = None, []
+            device, language, probability, segments = None, None, None, []
             transcript = {"transcribed": False, "model": None, "device": None, "language": None,
-                          "note": "not transcribed (no audio stream)"}
+                          "language_probability": None, "note": "not transcribed (no audio stream)"}
         has_speech = bool(segments)
         write_text(tdir / "transcript.json", json.dumps(
             {**transcript, "duration": round(duration, 3), "segments": segments}, indent=2, ensure_ascii=False))
         write_text(tdir / "transcript.txt", "".join(f"[{hms(s['start'])}] {s['text']}\n" for s in segments))
         if captions:
-            write_text(tdir / "youtube-captions.txt", "".join(f"[{hms(t)}] {x}\n" for t, x in captions))
+            write_text(tdir / "captions.txt", "".join(f"[{hms(t)}] {x}\n" for t, x in captions["cues"]))
 
         log("extracting frames")
         interval = sample_interval(duration)
@@ -1456,7 +1528,8 @@ def process(args, library, fallback, tmp):
         write_text(stage / "00 description.md", build_description(description, chapters))
         write_text(stage / "04 index.md", build_index(meta["title"], segments, frames, duration, stretches))
         write_text(stage / "00 README.md", build_readme(meta, duration, device, has_audio, fallback, has_speech,
-                                                        captions, interval, len(frames), source_kept, by_kind))
+                                                        captions, interval, len(frames), source_kept, by_kind,
+                                                        language, probability))
         publish(stage, folder)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
@@ -1468,7 +1541,8 @@ def process(args, library, fallback, tmp):
             "frames_kept": len(frames),
             "frames_dropped_as_duplicates": len(cands) - len(frames), "frames_by_kind": by_kind,
             "thinned_stretches": sum(1 for s in stretches if s["dropped_sheets"]), "has_speech": has_speech,
-            "youtube_captions_found": bool(captions), "description_chars": len(description), "chapters": len(chapters),
+            "language": language, "language_probability": probability, "captions_found": bool(captions),
+            "description_chars": len(description), "chapters": len(chapters),
             "transcription_device": device,
             "library_fallback": fallback, "source_kept": source_kept}
 

@@ -304,7 +304,61 @@ class PureFunctionTest(unittest.TestCase):
         manual_gb = {"subtitles": {"en-GB": [{}]}, "automatic_captions": {"en": [{}]}}
         self.assertEqual(wv.pick_caption(manual_gb), ("manual", "en-GB"))
         self.assertEqual(wv.pick_caption({"automatic_captions": {"en-orig": [{}], "fr": [{}]}}), ("auto", "en-orig"))
-        self.assertEqual(wv.pick_caption({"subtitles": {"fr": [{}]}}), (None, None))
+        # A1: the original language unknown and one manual track: that one
+        self.assertEqual(wv.pick_caption({"subtitles": {"fr": [{}]}}), ("manual", "fr"))
+
+    def test_pick_caption_takes_the_original_language_and_never_a_machine_translation(self):
+        cases = (
+            # a non-English YouTube video: today's code took the machine-translated automatic en
+            ({"language": "sr", "automatic_captions": {"sr-orig": [{}], "sr": [{}], "en": [{}], "de": [{}]}},
+             ("auto", "sr-orig")),
+            ({"automatic_captions": {"de": [{}], "sr-orig": [{}], "en": [{}]}}, ("auto", "sr-orig")),  # -orig names it
+            # rung 1: a manual track in the original language, before the automatic original and manual English
+            ({"language": "sr-Latn", "subtitles": {"en": [{}], "sr": [{}]}, "automatic_captions": {"sr-orig": [{}]}},
+             ("manual", "sr")),
+            ({"language": "FR+fr", "subtitles": {"fr-CA": [{}], "fr": [{}]}}, ("manual", "fr")),  # case and +
+            # rung 2 on a site with no -orig keys: an automatic track in the original language
+            ({"language": "ja", "automatic_captions": {"en": [{}], "ja": [{}]}}, ("auto", "ja")),
+            # rung 3: a manual English track, here a translation by a person of a Serbian video
+            ({"language": "sr", "subtitles": {"en-GB": [{}], "de": [{}]}, "automatic_captions": {"en": [{}]}},
+             ("manual", "en-GB")),
+            ({"subtitles": {"de": [{}], "en": [{}]}}, ("manual", "en")),  # unknown language, English beats one-track
+            # only machine translations: none, English included
+            ({"language": "sr", "automatic_captions": {"en": [{}], "fr": [{}]}}, (None, None)),
+            ({"language": "sr", "automatic_captions": {"sr-orig": [{}]}, "subtitles": {"de": [{}]}}, ("auto", "sr-orig")),
+            ({"language": "sr", "subtitles": {"de": [{}]}}, (None, None)),  # known language: one track is not enough
+            ({"subtitles": {"de": [{}], "fr": [{}]}}, (None, None)),  # unknown language, two tracks: no guess
+            ({"automatic_captions": {"en": [{}]}}, (None, None)),  # unknown language: no automatic track
+            ({}, (None, None)),
+            # YouTube lists machine translations of a person's French track as <target>-<source>: never taken
+            ({"language": "de", "subtitles": {"fr": [{}]},
+              "automatic_captions": {"de-fr": [{}], "en-fr": [{}], "fr-fr": [{}]}}, (None, None)),
+            ({"language": "en", "subtitles": {"fr": [{}]},
+              "automatic_captions": {"de-fr": [{}], "en-fr": [{}], "fr-fr": [{}]}}, (None, None)),
+            ({"language": "ja", "automatic_captions": {"ja-JP": [{}]}}, (None, None)),  # only the exact key
+            # codes for an undetermined, absent, several or uncoded language leave the language unknown
+            ({"language": "und", "subtitles": {"de": [{}]}}, ("manual", "de")),
+            ({"language": "zxx", "subtitles": {"de": [{}]}}, ("manual", "de")),
+            ({"language": "mul", "automatic_captions": {"mul": [{}]}}, (None, None)),
+            ({"language": "mis+fr", "subtitles": {"fr": [{}], "de": [{}]}}, ("manual", "fr")),
+        )
+        for code in ("und", "zxx", "mul", "mis", "UND"):
+            self.assertIsNone(wv.original_language({"language": code}), code)
+            self.assertIsNone(wv.original_language({"automatic_captions": {f"{code}-orig": [{}]}}), code)
+        for info, want in cases:
+            self.assertEqual(wv.pick_caption(info), want, info)
+
+    def test_site_made_language_text_is_used_only_when_it_has_the_shape_of_a_language_code(self):
+        bad = ("en/../../ESCAPED", "en\n# heading", "en:x", "en-" + "a" * 200, "en.*(", "e", "", "en ")
+        for key in bad:
+            self.assertIsNone(wv.lang_code(key), repr(key))
+            self.assertEqual(wv.pick_caption({"subtitles": {key: [{}]}}), (None, None), repr(key))
+            self.assertEqual(wv.pick_caption({"language": "en", "automatic_captions": {key: [{}]}}), (None, None))
+            self.assertIsNone(wv.original_language({"language": key}), repr(key))
+        self.assertEqual(wv.pick_caption({"subtitles": {"en\n# x": [{}], "en-US": [{}]}}), ("manual", "en-US"))
+        for good in ("en", "sr-orig", "zh-Hans", "pt-BR", "yue"):
+            self.assertEqual(wv.lang_code(good), good)
+        self.assertIsNone(wv.original_language({"language": 5}))
 
     def test_check_source_url_allows_https_links_and_refuses_each_rule_with_its_own_line(self):
         for ok in ("https://www.youtube.com/watch?v=jNQXAC9IVRw", "https://youtube.com/watch?v=jNQXAC9IVRw",
@@ -632,9 +686,9 @@ class PipelineTest(unittest.TestCase):
             code, out, err = run_main(LINK, "--library", str(lib))
         self.assertEqual(code, 0, err)
         s = json.loads(out.strip().splitlines()[-1])
-        self.assertFalse(s["youtube_captions_found"])
+        self.assertFalse(s["captions_found"])
         self.assertIn("warning: captions could not be fetched", err)
-        self.assertFalse((Path(s["folder"]) / "01 transcript" / "youtube-captions.txt").exists())
+        self.assertFalse((Path(s["folder"]) / "01 transcript" / "captions.txt").exists())
 
     def test_captions_are_written_when_the_download_works(self):
         lib = fresh("capok")
@@ -643,9 +697,69 @@ class PipelineTest(unittest.TestCase):
             code, out, err = run_main(LINK, "--library", str(lib))
         self.assertEqual(code, 0, err)
         s = json.loads(out.strip().splitlines()[-1])
-        self.assertTrue(s["youtube_captions_found"])
-        self.assertEqual((Path(s["folder"]) / "01 transcript" / "youtube-captions.txt").read_text("utf-8"),
+        self.assertTrue(s["captions_found"])
+        self.assertEqual((Path(s["folder"]) / "01 transcript" / "captions.txt").read_text("utf-8"),
                          "[00:00:01] Hello from the captions\n")
+
+    def test_the_readme_names_the_caption_language_and_kind_taken(self):
+        cases = (
+            ({"language": "sr", "automatic_captions": {"sr-orig": [{}], "en": [{}]}},
+             "YouTube's own automatic (speech recognition) captions with times, in `sr-orig`, the video's original "
+             "language"),
+            ({"language": "sr", "subtitles": {"sr": [{}]}},
+             "YouTube's own captions with times, written by a person, in `sr`, the video's original language"),
+            ({"language": "sr", "subtitles": {"en": [{}]}},
+             "captions from YouTube with times, in `en`: a translation by a person, not the video's original "
+             "language `sr`"),
+            ({"subtitles": {"de": [{}]}},
+             "captions from YouTube with times, written by a person, in `de` (the language as the site names it); "
+             "YouTube does not report the video's original language, so they may be a translation"),
+            ({"language": "sr", "automatic_captions": {"en": [{}]}},
+             "YouTube's own captions with times (none in the video's language or in English were found or fetched"),
+        )
+        for extra, line in cases:
+            with mock.patch("yt_dlp.YoutubeDL", fake_ydl({**GOOD_INFO, **extra})):
+                code, out, err = run_main(LINK, "--library", str(fresh("caplang")))
+            self.assertEqual(code, 0, err)
+            readme = (Path(json.loads(out.strip().splitlines()[-1])["folder"]) / "00 README.md").read_text("utf-8")
+            self.assertIn(f"- `01 transcript/captions.txt`: {line}", readme, extra)
+            self.assertNotIn("own captions with times, in `en`", readme, "a translation is never the site's own")
+
+    def test_the_spoken_language_is_reported_and_null_when_there_is_no_speech(self):
+        seg = [{"id": 0, "start": 0.0, "end": 1.0, "text": "Здраво", "words": []}]
+        for result, lang, prob, line in ((("cpu", "sr", 0.874, seg), "sr", 0.874,
+                                          "- Spoken language: `sr`, detected by the speech model (probability 0.87); "
+                                          "the transcript is in this language"),
+                                         (("cpu", None, None, []), None, None, "- Spoken language: none, no speech found")):
+            with mock.patch.object(wv, "transcribe", return_value=result):
+                code, out, err = run_main(str(SILENT), "--library", str(fresh("spoken")))
+            self.assertEqual(code, 0, err)
+            s = json.loads(out.strip().splitlines()[-1])
+            self.assertEqual((s["language"], s["language_probability"]), (lang, prob))
+            folder = Path(s["folder"])
+            t = json.loads((folder / "01 transcript" / "transcript.json").read_text("utf-8"))
+            self.assertEqual((t["language"], t["language_probability"]), (lang, prob))
+            self.assertIn(line, (folder / "00 README.md").read_text("utf-8").splitlines())
+
+    def test_transcribe_reports_no_language_when_no_segment_survives(self):
+        class Info:
+            language, language_probability = "en", 0.31
+
+        class Seg:
+            start, end, text, words = 0.0, 1.0, " hi ", []
+
+        for segs, want in (([], ("cpu", None, None, [])), ([Seg()], ("cpu", "en", 0.31))):
+            class Model:
+                def __init__(self, path, device, compute_type):
+                    if device == "cuda":
+                        raise RuntimeError("no GPU in this test")
+
+                def transcribe(self, audio, **kw):
+                    return iter(segs), Info()
+            with mock.patch("faster_whisper.WhisperModel", Model), mock.patch.object(wv, "load_audio"), \
+                    mock.patch.object(wv, "resolve_model_path", return_value="m"), mock.patch.object(wv, "log"):
+                got = wv.transcribe("x.mp4")
+            self.assertEqual(got[:len(want)], want)
 
     def _posted(self, name, info, source=LINK):
         """Run the tool on a link (faked yt-dlp) or a file; return (summary, the README line above 'Date pulled')."""
@@ -1007,7 +1121,7 @@ class WatchVideoTest(unittest.TestCase):
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr)
         s = self.summary
         for key in ("folder", "title", "channel", "video_id", "duration_seconds", "frames_kept",
-                    "frames_dropped_as_duplicates", "has_speech", "youtube_captions_found",
+                    "frames_dropped_as_duplicates", "has_speech", "captions_found", "language", "language_probability",
                     "transcription_device", "library_fallback", "source_kept"):
             self.assertIn(key, s)
         self.assertTrue(s["has_speech"])
@@ -1047,7 +1161,13 @@ class WatchVideoTest(unittest.TestCase):
         self.assertTrue(all(w["end"] >= w["start"] for w in words))
         txt = (self.folder() / "01 transcript" / "transcript.txt").read_text(encoding="utf-8")
         self.assertRegex(txt.splitlines()[0], r"^\[\d\d:\d\d:\d\d\] \S")
-        self.assertFalse((self.folder() / "01 transcript" / "youtube-captions.txt").exists())
+        self.assertFalse((self.folder() / "01 transcript" / "captions.txt").exists())
+
+    def test_the_speech_model_reports_the_spoken_language(self):
+        self.assertEqual(self.summary["language"], "en")
+        self.assertGreater(self.summary["language_probability"], 0.5)
+        t = json.loads((self.folder() / "01 transcript" / "transcript.json").read_text(encoding="utf-8"))
+        self.assertEqual((t["language"], t["language_probability"]), ("en", self.summary["language_probability"]))
 
     def test_index_links_resolve_and_sit_beside_their_speech(self):
         text = (self.folder() / "04 index.md").read_text(encoding="utf-8")
@@ -2269,13 +2389,25 @@ class SiteTextTest(unittest.TestCase):
         self.assertEqual(wv.one_line("https://e.example/v\n# x\u202e"), "https://e.example/v # x")
 
     def test_a_caption_key_from_a_site_reaches_yt_dlp_escaped(self):
-        for key, sent in (("en-orig", r"en\-orig"), ("en.*(", r"en\.\*\(")):
+        calls = []
+        info = {"id": "1", "subtitles": {"en-orig": [{"ext": "vtt"}]}}
+        with tempfile.TemporaryDirectory() as td, mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, calls=calls)):
+            wv.fetch_captions("https://videos.example/1", info, {}, Path(td))
+        self.assertEqual(calls[0][2]["subtitleslangs"], [r"en\-orig"])
+        self.assertTrue(re.fullmatch(r"en\-orig", "en-orig"), "the escaped form still matches the site's own key")
+
+    def test_a_caption_key_not_shaped_like_a_language_code_never_reaches_yt_dlp_or_the_readme(self):
+        for key in ("en.*(", "en/../../ESCAPED", "en\n# Injected heading", "en:x", "en-" + "a" * 200):
             calls = []
-            info = {"id": "1", "subtitles": {key: [{"ext": "vtt"}]}}
+            info = {"id": "1", "title": "t", "extractor_key": "Generic", "subtitles": {key: [{"ext": "vtt"}]}}
             with tempfile.TemporaryDirectory() as td, mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, calls=calls)):
-                wv.fetch_captions("https://videos.example/1", info, {}, Path(td))
-            self.assertEqual(calls[0][2]["subtitleslangs"], [sent], key)
-            self.assertTrue(re.fullmatch(sent, key), "the escaped form still matches the site's own key")
+                self.assertIsNone(wv.fetch_captions("https://videos.example/1", info, {}, Path(td)))
+            self.assertEqual(calls, [], repr(key))
+            s = self.run_site("site-capkey", {**info, "language": key})
+            readme = (Path(s["folder"]) / "00 README.md").read_text("utf-8")
+            self.assertFalse(s["captions_found"], repr(key))
+            self.assertNotIn(key, readme)
+            self.assertNotIn("Injected", readme)
 
     def test_a_probed_length_over_the_cap_is_refused_before_transcription(self):
         lib = fresh("site-long")
