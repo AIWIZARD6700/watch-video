@@ -1,6 +1,6 @@
 """watch_video.py: turn a YouTube link or a local video into a folder an agent (and a human) can "watch".
 
-Usage: <venv python> watch_video.py <youtube-url-or-file-path> [--library DIR]
+Usage: <venv python> watch_video.py <youtube-url-or-file-path> [--library DIR] [--system-certs]
 
 Output folder (inside the library): transcript with a time on every word, frames named by time,
 per-minute contact sheets, an index lining speech up with frames, and an empty notes file.
@@ -58,6 +58,8 @@ Assumptions (named here so nobody has to dig):
   playing video embedded in a screen reads as a camera picture, so it is masked like a presenter and its changes
   are dropped.
 - A video whose first frame does not start at t=0 is not offset-corrected.
+- Certificates are always verified, against the Mozilla root list from certifi; --system-certs trusts the Windows
+  certificate store instead (yt-dlp's no-certifi), for a network with its own certificates.
 - Live and upcoming streams are refused. yt-dlp is restricted to the YouTube extractors, and the link is rebuilt from
   the validated host before it reaches yt-dlp.
 - Work is staged in a hidden folder inside the library (same drive, so the swap is a rename) and swapped in only
@@ -308,16 +310,18 @@ def fetch_captions(url, info, base, tmp):
         return None
 
 
-def ydl_base_options():
+def ydl_base_options(system_certs=False):
     """Only the YouTube extractors (the Generic extractor would fetch any page), and playlist entries are listed
-    flat, so a channel or playlist link that slips through meets the refusal without visiting every video."""
+    flat, so a channel or playlist link that slips through meets the refusal without visiting every video.
+    Certificates are always verified; system_certs only swaps certifi's roots for the Windows store."""
     return {"quiet": True, "no_warnings": True, "noprogress": True, "noplaylist": True,
-            "allowed_extractors": ["youtube.*"], "extract_flat": "in_playlist"}
+            "allowed_extractors": ["youtube.*"], "extract_flat": "in_playlist",
+            "compat_opts": ["no-certifi"] if system_certs else []}
 
 
-def fetch_youtube(url, tmp):
+def fetch_youtube(url, tmp, system_certs=False):
     import yt_dlp
-    base = ydl_base_options()
+    base = ydl_base_options(system_certs)
     try:
         with yt_dlp.YoutubeDL(base) as y:
             info = y.extract_info(url, download=False)
@@ -1060,7 +1064,7 @@ def process(args, library, fallback, tmp):
     if is_url:
         url = check_source_url(args.source)  # only the rebuilt, validated link goes on to yt-dlp
         log("fetching from YouTube")
-        video, meta, captions = fetch_youtube(url, tmp)
+        video, meta, captions = fetch_youtube(url, tmp, args.system_certs)
     else:
         video = Path(args.source).expanduser().resolve()
         if not video.is_file():
@@ -1142,6 +1146,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Make a video watchable by an agent.")
     ap.add_argument("source", help="YouTube URL or local video file")
     ap.add_argument("--library", help="library directory (default D:\\Video Library, else C: fallback)")
+    ap.add_argument("--system-certs", action="store_true",
+                    help="trust the Windows certificate store instead of certifi's list (for a network with its "
+                         "own certificates); certificates are verified either way")
     args = ap.parse_args(argv)
     library, fallback = resolve_library(args.library)
     sweep_stale(tempfile.gettempdir(), "watch-video-*")  # a killed earlier run may have left a video here

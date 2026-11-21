@@ -24,7 +24,7 @@ Everything runs on your own machine. A downloaded YouTube file is deleted when t
 | In this repository | What it is |
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
-| `tests\` | 92 tests, run against five small generated test videos that ship with them. |
+| `tests\` | 94 tests, run against five small generated test videos that ship with them. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
@@ -41,6 +41,16 @@ Everything runs on your own machine. A downloaded YouTube file is deleted when t
 - git, to clone the repository. Without git, use Download ZIP below.
 
 What setup fetches, and from where: Python 3.13 and ffmpeg through winget if they are missing (it accepts the winget source and package agreements for you), the Python packages from PyPI (about 1.5 GB), and on the first test or first video the speech model from Hugging Face (about 3 GB, once). After that the only network use is fetching the video from YouTube.
+
+## Certificates
+
+The tool checks every site's security certificate and never skips the check.
+
+It trusts the Mozilla root list from the `certifi` package, not the Windows certificate store. Setup installs `certifi`. To refresh the list later, run `.venv\Scripts\python.exe -m pip install -U certifi` in the tool folder.
+
+Why: an out-of-date certificate in a Windows certificate store can make a good site look expired. That is what happened on the machine this was built on.
+
+A company network with its own certificates needs `--system-certs`, which trusts the Windows store instead. The check stays on either way.
 
 ## Install
 
@@ -76,7 +86,7 @@ A ZIP is a snapshot. To get a later fix, download it again, unzip over the same 
 
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. Running setup again is safe.
 
-A passing test run ends with `Ran 85 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
+A passing test run ends with `Ran 87 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
 
 ## Use
 

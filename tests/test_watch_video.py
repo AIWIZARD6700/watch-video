@@ -559,6 +559,22 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(Path(s["folder"]).name[11:], "Chan - A video [abcDEF12345]")
         self.assertEqual(temp_leftovers() - before, set(), "the downloaded video must not remain in temp")
 
+    def test_yt_dlp_uses_certifi(self):
+        # without certifi yt-dlp silently trusts the Windows store (networking/_helper.py ssl_load_certs)
+        self.assertIsNotNone(yt_dlp.dependencies.certifi)
+
+    def test_certificates_are_checked_and_system_certs_only_swaps_the_root_list(self):
+        for flag, want in (((), []), (("--system-certs",), ["no-certifi"])):
+            calls = []
+            with mock.patch("yt_dlp.YoutubeDL", fake_ydl({**GOOD_INFO, "subtitles": {"en": [{}]}}, calls=calls)):
+                code, out, err = run_main(LINK, "--library", str(fresh("certs")), *flag)
+            self.assertEqual(code, 0, err)
+            self.assertTrue(any(opts.get("skip_download") for _, _, opts in calls), "the captions call was not made")
+            for kind, _, opts in calls:
+                self.assertEqual(opts["compat_opts"], want, (flag, kind))
+                self.assertNotIn("nocheckcertificate", opts)
+                self.assertNotIn("legacyserverconnect", opts)
+
     # item 3
     def test_non_youtube_links_are_refused_before_any_network_call(self):
         lib = fresh("refuse")

@@ -1,5 +1,7 @@
 # Proven together on Windows 11, Python 3.13. yt-dlp floats upward on purpose: YouTube changes break old versions.
 yt-dlp>=2026.10.26
+# The root list yt-dlp verifies every site against; floats upward because an old list starts refusing good sites.
+certifi>=2026.11.20
 faster-whisper==1.2.1
 ctranslate2==4.8.5
 av==19.0.2
