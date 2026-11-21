@@ -9,7 +9,7 @@ Sets up watch-video on this Windows machine. Safe to run again.
 -LearningDir  where the learning workflow folders go. Left out: no learning folders are made.
 
 What it changes: creates .venv here; installs Python 3.13 and ffmpeg with winget only if they are missing;
-writes <agent home>\skills\watch-video and <agent home>\skills\grilling (an existing file that differs is backed up beside it first);
+writes <agent home>\skills\watch-video (SKILL.md and BRIEF.md) and <agent home>\skills\grilling (an existing file that differs is backed up beside it first);
 creates folders under -LearningDir and never overwrites a file there.
 #>
 param(
@@ -94,6 +94,9 @@ $libraryArg = ''
 if ($Library) { $libraryArg = ' --library "' + $Library + '"' }
 $skill = [IO.File]::ReadAllText((Join-Path $root 'skill\SKILL.md'), $utf8)
 $skill = $skill.Replace('{{PYTHON}}', $vpy).Replace('{{SCRIPT}}', (Join-Path $root 'watch_video.py')).Replace('{{LIBRARY_ARG}}', $libraryArg)
+$briefFile = Join-Path $root 'skill\BRIEF.md'
+$brief = $null
+if (Test-Path -LiteralPath $briefFile) { $brief = [IO.File]::ReadAllText($briefFile, $utf8) } else { Say 'skill\BRIEF.md is missing from this checkout, so BRIEF.md is not installed. Get a newer copy of the repository.' }
 $homes = @{ claude = $ClaudeHome; codex = $CodexHome }
 $agents = @()
 if ($Agent -eq 'both') { $agents = 'claude', 'codex' } elseif ($Agent -ne 'none') { $agents = , $Agent }
@@ -109,6 +112,7 @@ function Install-File($file, $text) {
 foreach ($a in $agents) {
     $skills = Join-Path $homes[$a] 'skills'
     Install-File (Join-Path $skills 'watch-video\SKILL.md') $skill
+    if ($null -ne $brief) { Install-File (Join-Path $skills 'watch-video\BRIEF.md') $brief }
     # The grilling skill is Matt Pocock's (MIT); it is copied unchanged with its licence. See grilling\SOURCE.txt.
     foreach ($f in 'SKILL.md', 'agents\openai.yaml', 'LICENSE', 'SOURCE.txt') {
         Install-File (Join-Path $skills "grilling\$f") ([IO.File]::ReadAllText((Join-Path $root "grilling\$f"), $utf8))

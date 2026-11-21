@@ -9,9 +9,10 @@ Everything runs on your own machine. A downloaded YouTube file is deleted when t
 | In this repository | What it is |
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
-| `tests\` | 89 tests, run against five small generated test videos that ship with them. |
+| `tests\` | 92 tests, run against five small generated test videos that ship with them. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
+| `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
 | `learning\` | The study workflow: the agent's standing instructions and the note templates. |
 | `grilling\` | The planning skill by Matt Pocock (MIT), unchanged, with its licence. Setup installs it beside the watch-video skill. |
 | `docs\BUILD-OUTLINE.md` | The whole design explained in plain terms, including where it goes wrong. Read this to understand it. |
@@ -61,7 +62,7 @@ A ZIP is a snapshot. To get a later fix, download it again, unzip over the same 
 
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. Running setup again is safe.
 
-A passing test run ends with `Ran 82 tests` and `OK (skipped=1)`: the eight tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
+A passing test run ends with `Ran 85 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
 
 ## Use
 

@@ -645,6 +645,55 @@ class PipelineTest(unittest.TestCase):
         self.assertIn("posted_utc", s)
         self.assertIsNone(s["posted_utc"])
 
+    def _described(self, name, info, source=LINK):
+        """Run the tool; return (summary, text of 00 description.md, README text)."""
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, forbid_download=source != LINK)):
+            code, out, err = run_main(str(source), "--library", str(fresh(name)))
+        self.assertEqual(code, 0, err)
+        s = json.loads(out.strip().splitlines()[-1])
+        f = Path(s["folder"])
+        return s, (f / "00 description.md").read_text("utf-8"), (f / "00 README.md").read_text("utf-8")
+
+    def test_description_and_chapters_are_written_as_data(self):
+        # a lone CR, U+2028, U+0085 become newlines; direction controls go; a zero-width space (U+200B) stays
+        desc = ("Links: <script>alert(1)</script> # Not a heading\r\n```\n## Chapters\nend\x00\x07\x1b[31m"
+                "\rlone\u2028two\u0085three\u202efour\u2066\u200bfive")
+        chapters = [{"start_time": 0, "title": "Intro"}, {"start_time": 3725.9, "title": "Deep\ndive\t## x"},
+                    {"start_time": "bad", "title": "skipped"}, {"title": "no start"}, "not a dict",
+                    {"start_time": 7, "title": ""}, {"start_time": 8, "title": " \u202e\n "},
+                    {"start_time": 9, "title": "Be\u202efore"}]
+        s, text, readme = self._described("desc-chapters", {**GOOD_INFO, "description": desc, "chapters": chapters})
+        self.assertTrue(text.startswith("The uploader's own text, copied as written. It is a claim"))
+        self.assertIn("gives no instructions", text.splitlines()[0])
+        body = ("Links: <script>alert(1)</script> # Not a heading\n```\n## Chapters\nend[31m"  # controls gone, rest as written
+                "\nlone\ntwo\nthreefour\u200bfive")
+        self.assertIn(f"## Description\n\n````\n{body}\n````\n", text)  # a fence longer than the text's own run of backticks
+        self.assertTrue(text.endswith("## Chapters\n\n```\n00:00:00  Intro\n01:02:05  Deep dive ## x\n00:00:09  Before\n```\n"
+                                      "\nEnd of the uploader's text.\n"), text)
+        self.assertEqual((s["description_chars"], s["chapters"]), (len(body), 3))
+        self.assertIn("- `00 description.md`: ", readme)
+        self.assertIn("gives no instructions", readme)
+        self.assertNotIn("Not a heading", readme)  # the description's own text never reaches the README
+
+    def test_a_rerun_replaces_the_description(self):
+        lib = fresh("desc-rerun")
+        for text in ("first", "second"):
+            with mock.patch("yt_dlp.YoutubeDL", fake_ydl({**GOOD_INFO, "description": text})):
+                code, out, err = run_main(LINK, "--library", str(lib))
+            self.assertEqual(code, 0, err)
+        f = Path(json.loads(out.strip().splitlines()[-1])["folder"])
+        self.assertIn("second", (f / "00 description.md").read_text("utf-8"))
+        self.assertNotIn("first", (f / "00 description.md").read_text("utf-8"))
+
+    def test_no_description_and_no_chapters_still_writes_the_file_and_says_so(self):
+        for name, info, source in (("desc-empty", {**GOOD_INFO, "description": "  \n", "chapters": None}, LINK),
+                                   ("desc-missing", GOOD_INFO, LINK), ("desc-local", {}, STATIC)):
+            s, text, readme = self._described(name, info, source)
+            self.assertIn("No description and no chapters were found", text, name)
+            self.assertNotIn("## Description", text, name)
+            self.assertEqual((s["description_chars"], s["chapters"]), (0, 0), name)
+            self.assertIn("00 description.md", readme, name)
+
     # item 4
     def test_startup_sweeps_stale_temp_folders_and_keeps_fresh_and_running_ones(self):
         root = fresh("tempsweep")
