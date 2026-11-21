@@ -2,6 +2,8 @@
 yt-dlp>=2026.10.26
 # The root list yt-dlp verifies every site against; floats upward because an old list starts refusing good sites.
 certifi>=2026.11.20
+# Lets yt-dlp decrypt AES-128 HLS streams in Python, under the guard, instead of handing them to ffmpeg.
+pycryptodomex>=3.24.2
 faster-whisper==1.2.1
 ctranslate2==4.8.5
 av==19.0.2

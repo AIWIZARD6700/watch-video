@@ -306,17 +306,24 @@ class PureFunctionTest(unittest.TestCase):
         self.assertEqual(wv.pick_caption({"automatic_captions": {"en-orig": [{}], "fr": [{}]}}), ("auto", "en-orig"))
         self.assertEqual(wv.pick_caption({"subtitles": {"fr": [{}]}}), (None, None))
 
-    def test_check_source_url_allows_only_youtube_single_videos(self):
+    def test_check_source_url_allows_https_links_and_refuses_each_rule_with_its_own_line(self):
         for ok in ("https://www.youtube.com/watch?v=jNQXAC9IVRw", "https://youtube.com/watch?v=jNQXAC9IVRw",
-                   "http://m.youtube.com/watch?v=jNQXAC9IVRw", "https://youtu.be/jNQXAC9IVRw",
+                   "https://m.youtube.com/watch?v=jNQXAC9IVRw", "https://youtu.be/jNQXAC9IVRw",
                    "https://www.youtube.com/shorts/jNQXAC9IVRw",
                    "https://www.youtube.com/watch?v=jNQXAC9IVRw&list=PLx&index=2",
-                   "HTTPS://WWW.YOUTUBE.COM/watch?v=jNQXAC9IVRw"):
+                   "HTTPS://WWW.YOUTUBE.COM/watch?v=jNQXAC9IVRw", "https://vimeo.com/12345",
+                   "https://rt.rs/rusija/205375-putin-za-pobedu-nije-bitna/", "https://localhost/x.mp4",
+                   "https://2130706433/x.mp4"):  # the last two pass here; the guard refuses their address
             wv.check_source_url(ok)
-        for bad in ("https://evil.example/watch?v=abc", "https://youtube.com.evil.example/watch?v=abc",
-                    "https://www.youtube.com@evil.example/watch?v=abc", "http://localhost:8000/x.mp4",
-                    "https://vimeo.com/12345", "https://notyoutube.com/watch?v=abc"):
-            with self.assertRaisesRegex(wv.WatchError, "only YouTube links"):
+        for bad, why in (("http://m.youtube.com/watch?v=jNQXAC9IVRw", "only https links"),
+                         ("http://localhost:8000/x.mp4", "only https links"), ("ftp://example.com/x", "only https"),
+                         ("https://www.youtube.com@evil.example/watch?v=abc", "username or password"),
+                         ("https://user:pass@example.com/x", "username or password"),
+                         ("https://example.com:8443/x", "port 8443"), ("https://example.com:80/x", "port 80"),
+                         ("https://example.com:99999/x", "could not be read"),
+                         ("https://127.0.0.1/x", "IP address"), ("https://[::1]/x", "IP address"),
+                         ("https://[::ffff:10.0.0.1]/x", "IP address"), ("https:///x", "no host name")):
+            with self.assertRaisesRegex(wv.WatchError, why, msg=bad):
                 wv.check_source_url(bad)
 
     def test_check_source_url_refuses_playlists_and_channels(self):
@@ -350,19 +357,23 @@ class PureFunctionTest(unittest.TestCase):
 
     # item 6
     def test_check_source_url_rebuilds_the_link_from_the_validated_host(self):
-        self.assertEqual(wv.check_source_url("https://user:pass@youtube.com:8443/watch?v=abc&t=5#frag"),
+        self.assertEqual(wv.check_source_url("https://youtube.com:443/watch?v=abc&t=5#frag"),
                          "https://youtube.com/watch?v=abc&t=5")
-        self.assertEqual(wv.check_source_url("http://m.youtube.com:80/watch?v=X"), "https://m.youtube.com/watch?v=X")
-        self.assertEqual(wv.check_source_url("https://evil.example@www.youtube.com/watch?v=Y"),
-                         "https://www.youtube.com/watch?v=Y")
+        self.assertEqual(wv.check_source_url("HTTPS://Rt.RS:443/rusija/205375/?utm=x#top"), "https://rt.rs/rusija/205375/?utm=x")
         self.assertEqual(wv.check_source_url("HTTPS://YOUTU.BE/abc123?t=9"), "https://youtu.be/abc123?t=9")
+        for bad in ("https://user:pass@youtube.com:8443/watch?v=abc", "http://m.youtube.com:80/watch?v=X",
+                    "https://evil.example@www.youtube.com/watch?v=Y"):
+            with self.assertRaises(wv.WatchError, msg=bad):
+                wv.check_source_url(bad)
 
-    def test_real_yt_dlp_with_our_options_has_no_generic_extractor(self):
+    def test_real_yt_dlp_with_our_options_has_every_extractor_and_the_guard_stops_a_local_address(self):
         opts = wv.ydl_base_options()
         self.assertEqual(opts["extract_flat"], "in_playlist")
-        with yt_dlp.YoutubeDL(opts) as y:  # no network: with Generic allowed this link would be fetched instead
-            with self.assertRaisesRegex(yt_dlp.utils.DownloadError, "No suitable extractor"):
-                y.extract_info("https://example.com/video.mp4", download=False)
+        self.assertNotIn("allowed_extractors", opts)
+        with wv.guarded(yt_dlp) as g, yt_dlp.YoutubeDL(opts) as y:  # Generic takes the link; no network is reached
+            with self.assertRaises(yt_dlp.utils.DownloadError):
+                y.extract_info("https://localhost/video.mp4", download=False)
+        self.assertRegex(g.refusals[0], r"refused a connection to localhost \((127\.0\.0\.1|::1)\): it is not a public")
 
     def test_module_notes_state_the_absorb_cutoff_and_the_punctuation_limit(self):
         doc = " ".join(wv.__doc__.split())
@@ -479,7 +490,7 @@ def fake_ydl(info, fail_captions=False, calls=None, forbid_download=False):
         def extract_info(self, url, download=False):
             if calls is not None:
                 calls.append(("extract", url, self.opts))
-            return dict(info)
+            return {"extractor_key": "Youtube", **info}  # real yt-dlp always sets extractor_key
 
         def download(self, urls):
             if calls is not None:
@@ -576,19 +587,24 @@ class PipelineTest(unittest.TestCase):
                 self.assertNotIn("legacyserverconnect", opts)
 
     # item 3
-    def test_non_youtube_links_are_refused_before_any_network_call(self):
+    def test_links_breaking_the_owners_rules_are_refused_before_any_network_call(self):
         lib = fresh("refuse")
         with mock.patch("yt_dlp.YoutubeDL", side_effect=AssertionError("network layer was reached")):
-            for bad in ("https://evil.example/watch?v=abc", "https://youtube.com.evil.example/watch?v=abc",
-                        "http://localhost:8000/clip.mp4"):
+            for bad, why in (("http://evil.example/watch?v=abc", "only https links"),
+                             ("https://u:p@evil.example/x", "username or password"),
+                             ("https://evil.example:8080/x", "port 8080"), ("https://10.0.0.1/x", "IP address"),
+                             ("ftp://evil.example/x", "only https links"), ("http://localhost:8000/clip.mp4", "only https")):
                 code, out, err = run_main(bad, "--library", str(lib))
                 self.assertEqual(code, 1, bad)
-                self.assertIn("error: only YouTube links", err)
+                self.assertIn("error: ", err)
+                self.assertRegex(err, why)
+                self.assertNotIn("fetching", err, bad)
                 self.assertEqual(out, "")
         self.assertEqual(list(lib.iterdir()), [])
-        p = subprocess.run([sys.executable, str(SCRIPT), "https://evil.example/x", "--library", str(lib)],
+        p = subprocess.run([sys.executable, str(SCRIPT), "http://evil.example/x", "--library", str(lib)],
                            capture_output=True, text=True)
-        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("only https links", p.stderr)
 
     def test_bad_video_id_from_the_site_is_refused(self):
         lib = fresh("badid")
@@ -860,14 +876,14 @@ class PipelineTest(unittest.TestCase):
     # item 6
     def test_only_the_clean_link_and_restricted_options_reach_yt_dlp(self):
         calls = []
-        dirty = "https://user:pass@www.youtube.com:8443/watch?v=abcDEF12345#frag"
+        dirty = "HTTPS://WWW.YouTube.com:443/watch?v=abcDEF12345#frag"
         with mock.patch("yt_dlp.YoutubeDL", fake_ydl({**GOOD_INFO, "subtitles": {"en": [{}]}}, calls=calls)):
             code, out, err = run_main(dirty, "--library", str(fresh("cleanlink")))
         self.assertEqual(code, 0, err)
         self.assertTrue(calls)
         for kind, url, opts in calls:
             self.assertEqual(url, "https://www.youtube.com/watch?v=abcDEF12345")
-            self.assertEqual(opts["allowed_extractors"], ["youtube.*"])
+            self.assertNotIn("allowed_extractors", opts)
             self.assertEqual(opts["extract_flat"], "in_playlist")
         # item 1: the temp folder carries this process's pid
         outdirs = {Path(o["outtmpl"]).parent.name for _, _, o in calls if "outtmpl" in o}
@@ -1431,6 +1447,856 @@ class MissTest(unittest.TestCase):
             self.assertIs(miss_is_kept(entry, Path(td) / "misses"), False)
             self.assertIs(miss_is_kept({**entry, "time": 0.0, "until": 0.0}, Path(td) / "misses"), True)
             self.assertIsNone(miss_is_kept({**entry, "frame": "../nowhere/x.jpg"}, Path(td) / "misses"))
+
+
+# ---------- any site, safely (any-site links brief, Part B) ----------
+#   GuardRuleTest  the address rule, the guard on a raw connect, the options, plugins, handlers (fast, no server)
+#   AnySiteTest    real yt-dlp, real sockets, redirects and HlsFD against local servers, with only the address policy
+#                  swapped (permitted(), from tests\permit_launcher.py): exactly 127.0.0.1 is let through over plain
+#                  http, 127.0.0.2 stays refused
+#   SiteTextTest   folder ids, posted dates and hostile text from a site other than YouTube (faked yt-dlp)
+
+import http.server  # noqa: E402
+import socket  # noqa: E402
+import ssl  # noqa: E402
+import threading  # noqa: E402
+
+import permit_launcher  # noqa: E402
+
+LAUNCHER = HERE / "permit_launcher.py"
+
+
+def permitted():
+    """In process, what the launcher does for a whole run: the two wrappers in place of the real functions."""
+    stack = contextlib.ExitStack()
+    stack.enter_context(mock.patch.object(wv, "check_source_url", permit_launcher.check_source_url))
+    stack.enter_context(mock.patch.object(wv.Guard, "check_connect", permit_launcher.check_connect))
+    return stack
+
+
+def make_cert(test):
+    """A self-signed certificate for 127.0.0.1 in its own folder (never the fetch's temp folder), or a skip."""
+    openssl = find_openssl()
+    if not openssl:
+        test.skipTest("openssl was not found to make a test certificate")
+    certs = Path(tempfile.mkdtemp(prefix="anysite-cert-"))
+    test.addCleanup(shutil.rmtree, certs, True)
+    key, cert = certs / "k.pem", certs / "c.pem"
+    p = subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
+                        str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"],
+                       capture_output=True, text=True)
+    test.assertEqual(p.returncode, 0, p.stderr)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert, key)
+    return ctx, cert
+
+
+class Site:
+    """A local web server on one loopback address. routes: {path: (status, headers, body)}; body is bytes or a
+    function returning an iterable of byte chunks (sent with no Content-Length, so the length is unknown).
+    hits lists every path asked for, in order."""
+
+    def __init__(self, addr, routes, tls=None):
+        self.hits, routes_ = [], routes
+        site = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                site.hits.append(self.path)
+                status, headers, body = routes_.get(self.path, (404, {}, b"not here"))
+                self.send_response(status)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                if isinstance(body, bytes):
+                    self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                try:
+                    for chunk in ([body] if isinstance(body, bytes) else body()):
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                except OSError:
+                    pass  # the client hung up: that is what a stopped download does
+
+            do_HEAD = do_GET
+
+            def log_message(self, *a):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer((addr, 0), Handler)
+        self.server.daemon_threads = True
+        if tls:
+            self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
+        self.port = self.server.server_address[1]
+        self.base = f"{'https' if tls else 'http'}://{addr}:{self.port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def mp4_route():
+    return (200, {"Content-Type": "video/mp4"}, STATIC.read_bytes())
+
+
+def m3u8(lines):
+    return (200, {"Content-Type": "application/vnd.apple.mpegurl"},
+            ("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n" + "\n".join(lines) + "\n#EXT-X-ENDLIST\n").encode())
+
+
+def find_openssl():
+    for p in (shutil.which("openssl"), r"C:\Program Files\Git\usr\bin\openssl.exe",
+              r"C:\Program Files\Git\mingw64\bin\openssl.exe"):
+        if p and Path(p).exists():
+            return p
+    return None
+
+
+class GuardRuleTest(unittest.TestCase):
+    def test_the_address_rule_table(self):
+        refused = ("127.0.0.1", "::1", "::ffff:127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1",
+                   "169.254.169.254", "100.64.0.1", "100.127.255.254", "fc00::1", "fd12::1", "fe80::1", "fe80::1%12",
+                   "0.0.0.0", "::", "224.0.0.1", "239.1.1.1", "ff0e::1", "255.255.255.255", "192.0.0.8", "198.18.0.1",
+                   "2002:7f00:1::1", "64:ff9b::7f00:1", "::127.0.0.1", "64:ff9b::a00:1", "::ffff:100.64.0.1",
+                   "::ffff:0:7f00:1", "::ffff:0:a00:1", "::ffff:0:a9fe:a9fe",  # RFC 2765 translated IPv4
+                   "localhost", "2130706433", "example.com", "", "not an address")
+        public = ("8.8.8.8", "1.1.1.1", "2606:4700::1111", "::ffff:8.8.8.8", "2002:808:808::1", "64:ff9b::808:808",
+                  "::ffff:0:808:808")
+        for a in refused:
+            self.assertFalse(wv.is_public_address(a), a)
+        for a in public:
+            self.assertTrue(wv.is_public_address(a), a)
+
+    def test_a_raw_connect_to_a_name_or_a_local_address_is_refused_before_it_is_made(self):
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        self.addCleanup(listener.close)
+        with wv.guarded(yt_dlp) as g:
+            for address in (("localhost", port), ("127.0.0.1", port)):
+                with socket.socket() as s, self.assertRaises(OSError, msg=address):
+                    s.connect(address)  # plain socket, no https request around it
+            with socket.socket() as s:
+                self.assertRaises(OSError, s.connect_ex, ("127.0.0.1", port))
+        self.assertEqual(len(g.refusals), 3)
+        self.assertIn("refused a connection to localhost (localhost): it is not a public internet address", g.refusals)
+        listener.settimeout(0.2)
+        self.assertRaises(socket.timeout, listener.accept)  # no connection was made
+        with socket.socket() as s:  # the guard is gone after the block
+            s.connect(("127.0.0.1", port))
+
+    def test_a_udp_send_without_connect_is_refused_before_it_is_sent(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.settimeout(0.3)
+            port = listener.getsockname()[1]
+            with wv.guarded(yt_dlp) as g, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                self.assertRaises(OSError, s.sendto, b"x", ("127.0.0.1", port))  # Windows has no sendmsg
+            self.assertEqual(g.refusals, ["refused a connection to 127.0.0.1 (127.0.0.1): it is not a public "
+                                          "internet address"])
+            self.assertRaises(socket.timeout, listener.recv, 10)  # nothing arrived
+
+    def test_a_connection_after_the_deadline_is_refused_with_the_time_line(self):
+        g = wv.Guard()
+        g.deadline = time.monotonic() - 1
+        wv._conn.https = True  # as if inside an https request, so only the deadline can refuse it
+        try:
+            with self.assertRaises(OSError) as cm:
+                g.check_connect(None, ("8.8.8.8", 443))
+        finally:
+            wv._conn.https = False
+        self.assertRegex(str(cm.exception), r"^stopped: fetching this link passed the 60-minute cap$")
+        g.deadline = time.monotonic() + 60
+        wv._conn.https = True
+        try:
+            sock = socket.socket()
+            self.addCleanup(sock.close)
+            g.check_connect(sock, ("8.8.8.8", 443))  # allowed, and kept for the deadline's timer
+        finally:
+            wv._conn.https = False
+        self.assertIn(sock, g.sockets)
+
+    def test_a_socket_kept_after_the_deadlines_sweep_is_shut_at_once(self):
+        g = wv.Guard()
+        g.expire()
+        a, b = socket.socketpair()
+        self.addCleanup(a.close)
+        self.addCleanup(b.close)
+        b.settimeout(2)
+        g.keep(a)
+        self.assertEqual(b.recv(10), b"", "the late socket was shut, so its peer reads the end")
+        self.assertNotIn(a, g.sockets)
+
+    def test_once_the_guard_holds_a_refusal_the_fetch_ends_with_it_whatever_surfaced(self):
+        class Breaks:  # as when the timer shuts an SSL socket between its check and its read
+            def __init__(self, opts):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def extract_info(self, url, download=False):
+                wv._guard.note("stopped: fetching this link passed the 60-minute cap")
+                raise ValueError("Read on closed or unwrapped SSL socket.")
+        with mock.patch("yt_dlp.YoutubeDL", Breaks):
+            with self.assertRaises(wv.WatchError) as cm:
+                wv.fetch_link(LINK, Path(tempfile.gettempdir()))
+        self.assertEqual(str(cm.exception), "stopped: fetching this link passed the 60-minute cap")
+
+        class BreaksAlone(Breaks):
+            def extract_info(self, url, download=False):
+                raise ValueError("a bug of its own")
+        with mock.patch("yt_dlp.YoutubeDL", BreaksAlone):
+            self.assertRaisesRegex(ValueError, "a bug of its own", wv.fetch_link, LINK, Path(tempfile.gettempdir()))
+
+    def test_a_refusal_is_one_line_and_an_unreadable_link_still_names_itself(self):
+        g = wv.Guard()
+        self.assertEqual(g.note("refused a connection to a\nb\x1b c"), "refused a connection to a b c")
+        self.assertIs(g.no_program(object(), "f", {"url": "http://[::1/x"}), False)  # urlparse raises on this
+        self.assertEqual(g.refusals[-1], "refused to hand http://[::1/x to an outside program (object); this tool "
+                                         "downloads through yt-dlp's own Python code only")
+
+    def test_one_video_refuses_none_a_link_it_cannot_follow_and_a_playlist_nested_three_deep(self):
+        class Y:
+            def extract_info(self, url, download=False):
+                return {"_type": "playlist", "entries": [{"_type": "url", "url": url + "/deeper"}]}
+        u = "https://videos.example/p"
+        with self.assertRaisesRegex(wv.WatchError, r"^this link is a playlist or a page of 0 videos; give a link"):
+            wv.one_video(Y(), {"_type": "playlist", "entries": []}, u)
+        with self.assertRaisesRegex(wv.WatchError, r"^the page's one video has no link yt-dlp can follow$"):
+            wv.one_video(Y(), {"_type": "playlist", "entries": [{"_type": "url", "url": None}]}, u)
+        with self.assertRaisesRegex(wv.WatchError, r"^this link leads to a playlist inside a playlist"):
+            wv.one_video(Y(), Y().extract_info(u), u)
+        info = {"id": "v", "title": "t"}
+        self.assertEqual(wv.one_video(Y(), {"_type": "multi_video", "entries": [info]}, u), (info, u))
+
+    def test_https_rule_refuses_plain_http_and_ftp_to_an_address_that_passes_the_address_rule(self):
+        with mock.patch.object(wv, "is_public_address", lambda ip: ip == "127.0.0.1"):
+            site = Site("127.0.0.1", {"/v.mp4": mp4_route()})
+            self.addCleanup(site.close)
+            for url in (f"{site.base}/v.mp4", f"ftp://127.0.0.1:{site.port}/v.mp4"):
+                with wv.guarded(yt_dlp) as g, yt_dlp.YoutubeDL(wv.ydl_base_options()) as y:
+                    self.assertRaises(yt_dlp.utils.DownloadError, y.extract_info, url, download=False)
+                self.assertTrue(g.refusals, url)
+                self.assertIn("every connection must be https, and this one was not", g.refusals[0], url)
+        self.assertEqual(site.hits, [])
+
+    def test_options_carry_no_cookies_netrc_proxy_or_cache_and_fail_on_a_missing_fragment(self):
+        for system_certs in (False, True):
+            opts = wv.ydl_base_options(system_certs)
+            for key in ("cookiefile", "cookiesfrombrowser", "netrc_cmd", "nocheckcertificate", "legacyserverconnect",
+                        "allowed_extractors", "external_downloader"):
+                self.assertNotIn(key, opts)
+            self.assertIs(opts["usenetrc"], False)
+            self.assertIs(opts["cachedir"], False)
+            self.assertEqual(opts["proxy"], "")
+            self.assertIs(opts["skip_unavailable_fragments"], False)
+        with yt_dlp.YoutubeDL(wv.ydl_base_options()) as y:
+            self.assertEqual(y.proxies, {"all": "__noproxy__"})  # the environment's and the registry's are ignored
+            self.assertFalse(y.cache.enabled)
+
+    def test_plugins_are_off_before_the_first_youtube_dl(self):
+        import yt_dlp.globals
+        seen = []
+
+        class Probe:
+            def __init__(self, opts):
+                seen.append(list(yt_dlp.globals.plugin_dirs.value))
+                raise yt_dlp.utils.DownloadError("stop here")
+        with mock.patch.object(yt_dlp.globals.plugin_dirs, "value", ["default"]), mock.patch("yt_dlp.YoutubeDL", Probe):
+            self.assertRaises(wv.WatchError, wv.fetch_link, LINK, Path(tempfile.gettempdir()))
+        self.assertEqual(seen, [[]])
+
+    def test_a_request_handler_the_guard_does_not_cover_fails_the_run(self):
+        from yt_dlp.networking.common import _REQUEST_HANDLERS
+        with mock.patch.dict(_REQUEST_HANDLERS, {"CurlCFFI": object}), \
+                mock.patch("yt_dlp.YoutubeDL", side_effect=AssertionError("yt-dlp was reached")):
+            with self.assertRaisesRegex(wv.WatchError, r"request handlers this tool's guard does not cover \(CurlCFFI\)"):
+                wv.fetch_link(LINK, Path(tempfile.gettempdir()))
+        self.assertEqual(sorted(_REQUEST_HANDLERS), ["Urllib"], "this install has only the handler the guard covers")
+
+    def test_the_guard_takes_every_patch_back(self):
+        from yt_dlp.downloader.external import ExternalFD
+        from yt_dlp.downloader.rtmp import RtmpFD
+        from yt_dlp.extractor.common import InfoExtractor
+        ydl = sys.modules["yt_dlp.YoutubeDL"].YoutubeDL
+        names = [(http.client.HTTPConnection, "connect"), (http.client.HTTPSConnection, "connect"),
+                 (ExternalFD, "real_download"), (RtmpFD, "real_download"), (InfoExtractor, "raise_login_required"),
+                 (InfoExtractor, "report_drm"), (ydl, "raise_no_formats")]
+        before = [obj.__dict__[name] for obj, name in names]
+        with self.assertRaises(RuntimeError), wv.guarded(yt_dlp):
+            for (obj, name), old in zip(names, before):
+                self.assertIsNot(obj.__dict__[name], old, name)
+            raise RuntimeError("the block fails")
+        self.assertEqual([obj.__dict__[name] for obj, name in names], before)
+        self.assertIsNone(wv._guard)
+
+    def test_match_filter_and_caps_refuse_long_large_and_live_videos(self):
+        g = wv.Guard()
+        self.assertIsNone(g.match({"duration": 6 * 3600, "filesize": 4 * 10**9}))
+        self.assertIsNone(g.match({"duration": 10**9}, incomplete=True))
+        self.assertIn("cap is 6 hours", g.match({"duration": 6 * 3600 + 1}))
+        self.assertIn("cap is 4 GB", g.match({"requested_formats": [{"filesize": 3 * 10**9}, {"filesize_approx": 2 * 10**9}]}))
+        self.assertIn("live and upcoming", g.match({"live_status": "is_live"}))
+        self.assertIsNone(g.match({"duration": True, "filesize": "huge"}))
+        self.assertEqual(len(g.refusals), 3)
+
+    def test_ffprobe_and_ffmpeg_on_a_downloaded_playlist_or_manifest_make_no_connection(self):
+        site = Site("127.0.0.1", {})
+        self.addCleanup(site.close)
+        u = site.base
+        bodies = {"hls": f"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n{u}/seg.ts\n#EXT-X-ENDLIST\n",
+                  "dash": ('<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" '
+                           f'mediaPresentationDuration="PT2S"><Period><AdaptationSet><Representation id="1" '
+                           f'bandwidth="1000" mimeType="video/mp4"><BaseURL>{u}/dash.mp4</BaseURL></Representation>'
+                           '</AdaptationSet></Period></MPD>'),
+                  "concat": f"ffconcat version 1.0\nfile '{u}/concat.mp4'\n"}
+        # the extensions a site can make yt-dlp save, so ffmpeg really opens them as playlists and manifests
+        files = (("video.m3u8", "hls"), ("video.m3u", "hls"), ("video.mpd", "dash"), ("video.ffconcat", "concat"))
+        real_run, commands = subprocess.run, []
+
+        def run(cmd, *a, **k):
+            commands.append(cmd)
+            return real_run(cmd, *a, **k)
+        with tempfile.TemporaryDirectory() as td, mock.patch("subprocess.run", run):
+            for name, kind in files:
+                f = Path(td) / name
+                f.write_text(bodies[kind], encoding="utf-8")
+                with contextlib.suppress(wv.WatchError):
+                    wv.probe(f)
+                with contextlib.suppress(wv.WatchError):
+                    wv.ffmpeg(["-i", str(f), "-f", "null", "-"])
+                with contextlib.suppress(wv.WatchError):
+                    wv.load_audio(f)
+        self.assertEqual(site.hits, [], "ffmpeg and ffprobe must stay off the network")
+        self.assertEqual(len(commands), 12)
+        for cmd in commands:  # the tool's own whitelist, not the build's default, keeps them on local files
+            i = cmd.index("-protocol_whitelist")
+            self.assertEqual(cmd[i + 1], "file,crypto,data")
+            first_input = cmd.index("-i") if "-i" in cmd else len(cmd) - 1  # ffprobe takes its input last
+            self.assertLess(i, first_input, "an input option must come before the input")
+
+
+class AnySiteTest(unittest.TestCase):
+    """The download step after check_source_url (fetch_link), with the real yt-dlp against local servers."""
+
+    @classmethod
+    def setUpClass(cls):
+        build_fixtures()
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="anysite-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def site(self, addr, routes, tls=None):
+        s = Site(addr, routes, tls)
+        self.addCleanup(s.close)
+        return s
+
+    def fetch(self, url):
+        with permitted():
+            return wv.fetch_link(url, self.tmp)
+
+    def refused(self, url, pattern):
+        with self.assertRaises(wv.WatchError) as cm:
+            self.fetch(url)
+        self.assertRegex(str(cm.exception), pattern)
+        # partial files may remain here; main deletes the whole temp folder (the run-level tests check that)
+        self.assertEqual([p.name for p in self.tmp.glob("video.*") if not p.name.endswith((".part", ".ytdl"))], [],
+                         "a refused fetch leaves no finished video")
+        return str(cm.exception)
+
+    def test_a_direct_video_on_a_permitted_address_is_fetched(self):
+        site = self.site("127.0.0.1", {"/v.mp4": mp4_route()})
+        video, meta, captions = self.fetch(f"{site.base}/v.mp4")
+        self.assertEqual(sha(video), sha(STATIC))
+        self.assertRegex(meta["video_id"], r"^x-[0-9a-f]{16}$")
+        self.assertFalse(meta["youtube"])
+
+    def test_a_refused_first_address_is_never_contacted(self):
+        other = self.site("127.0.0.2", {"/v.mp4": mp4_route()})
+        self.refused(f"{other.base}/v.mp4", r"^refused a connection to 127\.0\.0\.2 \(127\.0\.0\.2\): it is not a public")
+        self.assertEqual(other.hits, [])
+
+    def test_a_redirect_to_a_refused_address_is_stopped(self):
+        other = self.site("127.0.0.2", {"/v.mp4": mp4_route()})
+        site = self.site("127.0.0.1", {"/r": (302, {"Location": f"{other.base}/v.mp4"}, b"")})
+        self.refused(f"{site.base}/r", r"^refused a connection to 127\.0\.0\.2")
+        self.assertEqual(site.hits[:1], ["/r"])
+        self.assertEqual(other.hits, [])
+
+    def test_a_manifest_naming_a_refused_segment_fails_the_run(self):
+        other = self.site("127.0.0.2", {"/seg0.ts": (200, {}, b"x" * 1000)})
+        site = self.site("127.0.0.1", {"/v.m3u8": m3u8(["#EXTINF:2.0,", f"{other.base}/seg0.ts"])})
+        self.refused(f"{site.base}/v.m3u8", r"^refused a connection to 127\.0\.0\.2")
+        self.assertEqual(other.hits, [])
+
+    def aes_routes(self, site, key_url):
+        """An AES-128 playlist of one segment (the static fixture, encrypted) whose key is at key_url."""
+        from Cryptodome.Cipher import AES
+        key, iv, data = b"k" * 16, bytes(15) + b"\x01", STATIC.read_bytes()
+        pad = 16 - len(data) % 16
+        segment = AES.new(key, AES.MODE_CBC, iv).encrypt(data + bytes([pad]) * pad)
+        return {"/aes.m3u8": m3u8([f'#EXT-X-KEY:METHOD=AES-128,URI="{key_url}",IV=0x{iv.hex()}', "#EXTINF:2.0,",
+                                   f"{site.base}/seg0.ts"]),
+                "/key": (200, {}, key), "/seg0.ts": (200, {}, segment)}
+
+    def test_an_aes_128_stream_downloads_through_the_guard_without_ffmpeg(self):
+        from yt_dlp.downloader.external import FFmpegFD
+        routes = {}
+        site = self.site("127.0.0.1", routes)  # the routes name the server's own port, so they are filled in after
+        routes.update(self.aes_routes(site, f"{site.base}/key"))
+        with mock.patch.object(FFmpegFD, "real_download", side_effect=AssertionError("FFmpegFD was invoked")):
+            video, meta, _ = self.fetch(f"{site.base}/aes.m3u8")
+        self.assertEqual(site.hits[:1], ["/aes.m3u8"])
+        self.assertIn("/key", site.hits)
+        self.assertIn("/seg0.ts", site.hits)
+        duration, has_audio, has_video = wv.probe(video)  # decrypted: a real video, not ciphertext
+        self.assertTrue(has_video)
+        self.assertAlmostEqual(duration, wv.probe(STATIC)[0], delta=0.5)
+
+    def test_an_aes_128_key_on_plain_http_or_at_a_local_address_is_refused(self):
+        # the playlist is on verified https (the test trusts its own certificate in place of certifi's list); only
+        # 127.0.0.1 counts as public here, so the key hop meets the real https rule and the real address rule
+        ctx, cert = make_cert(self)
+        plain = self.site("127.0.0.1", {"/key": (200, {}, b"k" * 16)})
+        local = self.site("127.0.0.2", {"/key": (200, {}, b"k" * 16)})
+        for key_url, line in ((f"{plain.base}/key", r"^refused a connection to 127\.0\.0\.1: every connection must be https"),
+                              (f"https://127.0.0.2:{local.port}/key", r"^refused a connection to 127\.0\.0\.2 \(127\.0\.0\.2\): it is not")):
+            routes = {}
+            site = self.site("127.0.0.1", routes, tls=ctx)
+            routes.update(self.aes_routes(site, key_url))
+            with mock.patch.object(wv, "is_public_address", lambda ip: ip == "127.0.0.1"), \
+                    mock.patch("certifi.where", return_value=str(cert)):
+                with self.assertRaises(wv.WatchError) as cm:
+                    wv.fetch_link(f"{site.base}/aes.m3u8", self.tmp)
+            self.assertRegex(str(cm.exception), line)
+            self.assertIn("/aes.m3u8", site.hits)
+        self.assertEqual(plain.hits + local.hits, [], "neither key server was reached")
+
+    def test_a_stream_yt_dlp_can_only_fetch_through_ffmpeg_is_refused_in_plain_words(self):
+        # forced: yt-dlp's own hand-over when it has no Python AES, so the line is proven whatever is installed
+        import yt_dlp.downloader.hls as hls
+        self.assertTrue(shutil.which("ffmpeg"), "the hand-over happens only when ffmpeg is present")
+        routes = {}
+        site = self.site("127.0.0.1", routes)
+        routes.update(self.aes_routes(site, f"{site.base}/key"))
+        with mock.patch.object(hls.Cryptodome, "AES", None):
+            line = self.refused(f"{site.base}/aes.m3u8", r"^refused to hand 127\.0\.0\.1 to ffmpeg: this stream is encrypted")
+        self.assertIn("can only fetch through ffmpeg, which this tool does not allow", line)
+        self.assertEqual(set(site.hits), {"/aes.m3u8"}, "ffmpeg never ran, so neither the key nor a segment was fetched")
+
+    def test_an_rtmp_format_is_refused_at_the_point_of_use(self):
+        info = {"id": "r", "title": "t", "formats": [{"url": "rtmp://127.0.0.1/live/x", "protocol": "rtmp",
+                                                       "format_id": "rtmp", "ext": "flv"}]}
+        with mock.patch("yt_dlp.extractor.generic.GenericIE._real_extract", return_value=info):
+            self.refused("http://127.0.0.1:9/page", r"^refused to hand 127\.0\.0\.1 to an outside program \(RtmpFD\)")
+
+    def test_the_byte_cap_stops_a_download_whose_length_was_not_given(self):
+        site = self.site("127.0.0.1", {"/big.mp4": (200, {"Content-Type": "video/mp4"},
+                                                    lambda: (b"x" * 4096 for _ in range(100)))})
+        with mock.patch.object(wv, "MAX_DOWNLOAD_BYTES", 50_000):
+            self.refused(f"{site.base}/big.mp4", r"^stopped: the download passed the .* GB cap")
+
+    def test_a_download_stopped_at_the_cap_leaves_no_file_anywhere(self):
+        site = self.site("127.0.0.1", {"/big.mp4": (200, {"Content-Type": "video/mp4"},
+                                                    lambda: (b"x" * 4096 for _ in range(100)))})
+        lib = fresh("anysite-cap-main")
+        before = temp_leftovers()
+        with permitted(), mock.patch.object(wv, "MAX_DOWNLOAD_BYTES", 50_000):
+            code, out, err = run_main(f"{site.base}/big.mp4", "--library", str(lib))
+        self.assertEqual(code, 1)
+        self.assertRegex(err.strip().splitlines()[-1], r"^error: stopped: the download passed the .* GB cap$")
+        self.assertEqual(list(lib.iterdir()), [])
+        self.assertEqual(temp_leftovers() - before, set(), "the partial download went with the temp folder")
+
+    def test_the_time_cap_stops_a_slow_download(self):
+        def trickle():
+            for _ in range(200):
+                time.sleep(0.05)
+                yield b"x" * 100
+        site = self.site("127.0.0.1", {"/slow.mp4": (200, {"Content-Type": "video/mp4"}, trickle)})
+        start = time.monotonic()
+        with mock.patch.object(wv, "MAX_DOWNLOAD_SECONDS", 1):
+            self.refused(f"{site.base}/slow.mp4", r"^stopped: fetching this link passed the .*minute cap")
+        self.assertLess(time.monotonic() - start, 8, "the cap stops it well before the 10 s trickle ends")
+
+    def test_a_page_with_two_videos_is_refused_with_the_count_and_neither_is_visited(self):
+        page = b'<html><body><video src="/a.mp4"></video><video src="/b.mp4"></video></body></html>'
+        site = self.site("127.0.0.1", {"/page": (200, {"Content-Type": "text/html"}, page),
+                                       "/a.mp4": mp4_route(), "/b.mp4": mp4_route()})
+        self.refused(f"{site.base}/page", r"^this link is a playlist or a page of 2 videos; give a link to one video$")
+        self.assertNotIn("/a.mp4", site.hits)
+        self.assertNotIn("/b.mp4", site.hits)
+
+    def test_a_page_with_one_video_is_taken(self):
+        page = b'<html><head><title>One clip</title></head><body><video src="/a.mp4"></video></body></html>'
+        site = self.site("127.0.0.1", {"/page": (200, {"Content-Type": "text/html"}, page), "/a.mp4": mp4_route()})
+        video, meta, _ = self.fetch(f"{site.base}/page")
+        self.assertEqual(sha(video), sha(STATIC))
+
+    def test_a_single_entry_wrapped_in_a_playlist_is_taken(self):
+        site = self.site("127.0.0.1", {"/a.mp4": mp4_route()})
+        wrapped = {"_type": "playlist", "id": "p", "entries": [{"_type": "url", "url": f"{site.base}/a.mp4"}]}
+        real = yt_dlp.extractor.generic.GenericIE._real_extract
+
+        def extract(ie, url):
+            return wrapped if url.endswith("/list") else real(ie, url)
+        with mock.patch("yt_dlp.extractor.generic.GenericIE._real_extract", extract):
+            video, meta, _ = self.fetch(f"{site.base}/list")
+        self.assertEqual(sha(video), sha(STATIC))
+        self.assertIn("/a.mp4", site.hits)
+
+    def test_the_size_cap_judges_the_format_the_tool_downloads_not_the_largest(self):
+        site = self.site("127.0.0.1", {"/hd.mp4": mp4_route(), "/4k.mp4": mp4_route()})
+        info = {"id": "f", "title": "t", "formats": [
+            {"url": f"{site.base}/4k.mp4", "format_id": "4k", "ext": "mp4", "height": 2160, "filesize": 5 * 10**9,
+             "vcodec": "h264", "acodec": "aac"},
+            {"url": f"{site.base}/hd.mp4", "format_id": "hd", "ext": "mp4", "height": 1080, "filesize": 10**9,
+             "vcodec": "h264", "acodec": "aac"}]}
+        with mock.patch("yt_dlp.extractor.generic.GenericIE._real_extract", return_value=info):
+            video, meta, _ = self.fetch(f"{site.base}/page")
+        self.assertEqual(sha(video), sha(STATIC))
+        self.assertIn("/hd.mp4", site.hits)
+        self.assertNotIn("/4k.mp4", site.hits)
+
+    def test_a_name_that_changes_address_between_check_and_use_is_stopped(self):
+        site = self.site("127.0.0.1", {"/v.mp4": mp4_route()})
+        real, answers = socket.getaddrinfo, ["127.0.0.1", "127.0.0.2"]
+
+        def rebinding(host, port, *a, **k):  # the first lookup is the permitted address, every later one is not
+            if host == "rebind.test":
+                ip = answers.pop(0) if len(answers) > 1 else answers[0]
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))]
+            return real(host, port, *a, **k)
+        with mock.patch("socket.getaddrinfo", rebinding):
+            self.refused(f"http://rebind.test:{site.port}/v.mp4", r"^refused a connection to rebind\.test \(127\.0\.0\.2\)")
+        self.assertTrue(site.hits, "the first answer was used and allowed")
+
+    def test_a_page_that_trickles_past_the_deadline_ends_the_run_with_the_time_line_and_keeps_nothing(self):
+        def trickle():  # 40 s of page, a byte well inside yt-dlp's 20 s timeout: only the guard's timer can end it
+            yield b"<html><head><title>slow</title></head><body>"
+            for _ in range(80):
+                time.sleep(0.5)
+                yield b" "
+        site = self.site("127.0.0.1", {"/page": (200, {"Content-Type": "text/html"}, trickle)})
+        lib = fresh("anysite-trickle")
+        before, start = temp_leftovers(), time.monotonic()
+        with permitted(), mock.patch.object(wv, "MAX_DOWNLOAD_SECONDS", 2):
+            code, out, err = run_main(f"{site.base}/page", "--library", str(lib))
+        self.assertLess(time.monotonic() - start, 15, "the timer ended the page read long before the page did")
+        self.assertEqual(code, 1, err)
+        self.assertRegex(err.strip().splitlines()[-1], r"^error: stopped: fetching this link passed the 0-minute cap$")
+        self.assertEqual(out, "")
+        self.assertEqual(list(lib.iterdir()), [])
+        self.assertEqual(temp_leftovers() - before, set())
+
+    def test_the_deadline_shuts_an_https_socket_still_being_read(self):
+        ctx, cert = make_cert(self)
+
+        def trickle():
+            for _ in range(80):
+                time.sleep(0.5)
+                yield b"x"
+        site = self.site("127.0.0.1", {"/slow": (200, {}, trickle)}, tls=ctx)
+        client = ssl.create_default_context(cafile=str(cert))  # verified: the test trusts its own certificate
+        start = time.monotonic()
+        with permitted(), mock.patch.object(wv, "MAX_DOWNLOAD_SECONDS", 1), wv.guarded(yt_dlp) as g:
+            conn = http.client.HTTPSConnection("127.0.0.1", site.port, context=client, timeout=30)
+            self.addCleanup(conn.close)
+            conn.request("GET", "/slow")
+            sock = conn.sock  # getresponse hands the socket to the response and drops it from conn
+            with contextlib.suppress(OSError, http.client.HTTPException):
+                conn.getresponse().read()
+            self.assertIsInstance(sock, ssl.SSLSocket)
+            self.assertIn(sock, g.sockets, "the TLS socket, not only the raw one it replaced, is kept")
+        self.assertLess(time.monotonic() - start, 15)
+        self.assertEqual(g.refusals, ["stopped: fetching this link passed the 0-minute cap"])
+
+    def test_a_page_that_answers_with_two_videos_the_second_time_downloads_one(self):
+        one = b'<html><head><title>One</title></head><body><video src="/a.mp4"></video></body></html>'
+        two = b'<html><body><video src="/a.mp4"></video><video src="/b.webm"></video></body></html>'
+        pages = iter([one])
+        site = self.site("127.0.0.1", {"/page": (200, {"Content-Type": "text/html"}, lambda: [next(pages, two)]),
+                                       "/a.mp4": mp4_route(), "/b.webm": mp4_route()})
+        video, meta, _ = self.fetch(f"{site.base}/page")
+        self.assertEqual(site.hits.count("/page"), 2, "the download extracted the page again")
+        self.assertEqual(sha(video), sha(STATIC))
+        self.assertIn("/a.mp4", site.hits)
+        self.assertNotIn("/b.webm", site.hits)
+        self.assertEqual([p.name for p in self.tmp.glob("video.*")], ["video.mp4"])
+
+    def test_two_pages_with_a_plain_video_tag_get_their_own_folders_from_real_yt_dlp(self):
+        # yt-dlp names a plain <video> by the page's last path segment plus "-1", so both pages would say "video-1"
+        page = b'<html><head><title>Clip</title></head><body><video src="/clip.mp4"></video></body></html>'
+        site = self.site("127.0.0.1", {"/a/video": (200, {"Content-Type": "text/html"}, page),
+                                       "/b/video": (200, {"Content-Type": "text/html"}, page), "/clip.mp4": mp4_route()})
+        lib = fresh("anysite-two-pages")
+        summaries = []
+        for path in ("/a/video", "/b/video", "/a/video"):
+            with permitted():
+                code, out, err = run_main(f"{site.base}{path}", "--library", str(lib))
+            self.assertEqual(code, 0, err)
+            summaries.append(json.loads(out.strip().splitlines()[-1]))
+        a, b, again = summaries
+        self.assertNotEqual(a["video_id"], b["video_id"], "two pages, two videos, two folders")
+        self.assertEqual(again["folder"], a["folder"], "the first link run again finds its own folder")
+        self.assertEqual(sorted(p.name for p in lib.iterdir()), sorted({Path(a["folder"]).name, Path(b["folder"]).name}))
+
+    def test_a_certificate_that_cannot_be_verified_ends_the_run_with_a_plain_line(self):
+        ctx, _ = make_cert(self)
+        site = self.site("127.0.0.1", {"/v.mp4": mp4_route()}, tls=ctx)
+        self.assertEqual(self.refused(f"{site.base}/v.mp4", r"certificate"),
+                         "the site's certificate could not be verified, so nothing was fetched")
+
+    def test_login_and_drm_are_named_from_yt_dlps_own_paths(self):
+        def login(ie, url):
+            ie.raise_login_required()
+
+        def drm(ie, url):
+            ie.report_drm("v")
+
+        def drm_formats(ie, url):
+            return {"id": "v", "title": "t", "formats": [{"url": "http://127.0.0.1:9/a.mp4", "format_id": "a",
+                                                          "ext": "mp4", "has_drm": True}]}
+        def recovered(ie, url):  # a login path that was tried and caught, then a failure for another reason
+            try:
+                ie.raise_login_required()
+            except yt_dlp.utils.ExtractorError:
+                pass
+            raise yt_dlp.utils.ExtractorError("the page changed its layout", expected=True)
+        for fn, line in ((login, "this video needs a login or a subscription, which this tool does not use"),
+                         (drm, "this video is DRM protected"), (drm_formats, "this video is DRM protected")):
+            with mock.patch("yt_dlp.extractor.generic.GenericIE._real_extract", fn):
+                self.assertEqual(self.refused("http://127.0.0.1:9/page", "."), line, fn.__name__)
+        with mock.patch("yt_dlp.extractor.generic.GenericIE._real_extract", recovered):
+            self.refused("http://127.0.0.1:9/page", r"^yt-dlp failed: .*the page changed its layout")
+
+    def test_a_refused_run_from_the_real_command_line_keeps_nothing(self):
+        lib = fresh("anysite-cli-refused")
+        before = temp_leftovers()
+        p = subprocess.run([sys.executable, str(SCRIPT), "https://localhost/v.mp4", "--library", str(lib)],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertRegex(p.stderr.strip().splitlines()[-1],
+                         r"^error: refused a connection to localhost \((127\.0\.0\.1|::1)\): it is not a public internet address$")
+        self.assertEqual(p.stdout, "")
+        self.assertEqual(list(lib.iterdir()), [])
+        self.assertEqual(temp_leftovers() - before, set())
+
+    def test_an_odd_form_of_a_local_address_reaches_the_guard_and_is_refused(self):
+        # This machine's resolver does not read 2130706433 as an address; some resolvers (inet_aton) read it as
+        # 127.0.0.1, which is what the swapped resolver answers here. Either way no connection is made.
+        self.assertEqual(wv.check_source_url("https://2130706433/v.mp4"), "https://2130706433/v.mp4")
+        real = socket.getaddrinfo
+
+        def inet_aton_style(host, port, *a, **k):
+            if host == "2130706433":
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+            return real(host, port, *a, **k)
+        with mock.patch("socket.getaddrinfo", inet_aton_style):  # no permit: the real policy
+            with self.assertRaises(wv.WatchError) as cm:
+                wv.fetch_link("https://2130706433/v.mp4", self.tmp)
+        self.assertEqual(str(cm.exception),
+                         "refused a connection to 2130706433 (127.0.0.1): it is not a public internet address")
+
+    def test_a_whole_run_as_a_user_succeeds_through_the_test_launcher(self):
+        site = self.site("127.0.0.1", {"/clip.mp4": mp4_route()})
+        lib = fresh("anysite-launcher")
+        before = temp_leftovers()
+        p = subprocess.run([sys.executable, str(LAUNCHER), f"{site.base}/clip.mp4", "--library", str(lib)],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        s = json.loads(p.stdout.strip().splitlines()[-1])
+        folder = Path(s["folder"])
+        self.assertEqual(folder.parent, lib)
+        self.assertRegex(folder.name, r"\[x-[0-9a-f]{16}\]$")
+        self.assertFalse(s["source_kept"])
+        self.assertFalse((folder / "source").exists())
+        self.assertIn("absent (a linked video is never kept)", (folder / "00 README.md").read_text("utf-8"))
+        self.assertEqual(temp_leftovers() - before, set())
+        self.assertIn("/clip.mp4", site.hits)
+
+    def test_a_refused_run_through_main_keeps_nothing(self):
+        other = self.site("127.0.0.2", {"/v.mp4": mp4_route()})
+        site = self.site("127.0.0.1", {"/r": (302, {"Location": f"{other.base}/v.mp4"}, b"")})
+        lib = fresh("anysite-main-refused")
+        before = temp_leftovers()
+        with permitted():
+            code, out, err = run_main(f"{site.base}/r", "--library", str(lib))
+        self.assertEqual(code, 1)
+        self.assertRegex(err.strip().splitlines()[-1], r"^error: refused a connection to 127\.0\.0\.2")
+        self.assertEqual(out, "")
+        self.assertEqual(list(lib.iterdir()), [])
+        self.assertEqual(temp_leftovers() - before, set())
+
+
+class SiteTextTest(unittest.TestCase):
+    """A video from a site other than YouTube, through main with a faked yt-dlp."""
+
+    @classmethod
+    def setUpClass(cls):
+        build_fixtures()
+
+    def run_site(self, name, info, lib=None, link="https://videos.example/watch/1"):
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info)):
+            code, out, err = run_main(link, "--library", str(lib or fresh(name)))
+        self.assertEqual(code, 0, err)
+        return json.loads(out.strip().splitlines()[-1])
+
+    def test_folder_ids_never_take_the_shape_of_a_youtube_or_local_id(self):
+        lib = fresh("site-ids")
+        yt = self.run_site("", {**GOOD_INFO}, lib, LINK)
+        ids = [self.run_site("", {"id": raw, "title": "t", "uploader": "u", "extractor_key": key}, lib)["video_id"]
+               for key, raw in (("Vimeo", "abc12345"), ("Generic", "abc12345"), ("Dailymotion", "abcDEF12345"))]
+        self.assertEqual(yt["video_id"], "abcDEF12345")
+        for i in ids:
+            self.assertRegex(i, r"^x-[0-9a-f]{16}$")
+        self.assertEqual(len(set(ids)), 3, "two extractors issuing the same raw id get different folders")
+        expect = "x-" + hashlib.sha256(b"Vimeo:https://videos.example/watch/1:abc12345").hexdigest()[:16]
+        self.assertEqual(ids[0], expect)
+        self.assertEqual(len(list(lib.iterdir())), 4, "the 11-character site id did not reuse the YouTube folder")
+
+    def test_a_youtube_video_embedded_in_another_page_keeps_its_youtube_folder(self):
+        s = self.run_site("site-embed", {**GOOD_INFO, "extractor_key": "Youtube"}, link="https://blog.example/post")
+        self.assertEqual(s["video_id"], "abcDEF12345")
+
+    def test_posted_dates_from_other_sites_are_labelled_and_checked(self):
+        lib = fresh("site-posted")
+        ts = int(datetime(2026, 10, 20, 17, 3, 9, tzinfo=timezone.utc).timestamp())
+        info = {"id": "1", "title": "t", "extractor_key": "Generic", "timestamp": ts}
+        s = self.run_site("", info, lib)
+        lines = (Path(s["folder"]) / "00 README.md").read_text("utf-8").splitlines()
+        self.assertIn("- Posted: 2026-10-20 17:03 UTC, 2026-10-20 10:03 Pacific (PDT), as reported by the site; for a "
+                      "direct file, the server's last-modified time", lines)
+        s = self.run_site("", {**info, "id": "2", "timestamp": None}, lib)
+        self.assertIn("- Posted: not reported by the site", (Path(s["folder"]) / "00 README.md").read_text("utf-8"))
+        self.assertEqual(wv.posted_from_info({"timestamp": 1000}, youtube=False), "1970-01-01T00:16:40Z")
+        self.assertIsNone(wv.posted_from_info({"timestamp": 1000}))  # YouTube keeps its 2005 floor
+        future = time.time() + 86400 * 30
+        for youtube in (True, False):
+            self.assertIsNone(wv.posted_from_info({"timestamp": future}, youtube), youtube)
+            self.assertIsNone(wv.posted_from_info({"timestamp": -1, "upload_date": "19691231"}, youtube), youtube)
+            self.assertIsNone(wv.posted_from_info({"upload_date": "29991231"}, youtube), youtube)
+            self.assertIsNone(wv.posted_from_info({"timestamp": True}, youtube), youtube)
+        self.assertEqual(wv.posted_from_info({"upload_date": "19700101"}, youtube=False), "1970-01-01")
+
+    def test_hostile_text_from_a_site_stays_data(self):
+        info = {"id": "../../x]", "extractor_key": "Generic",
+                "title": "..\\..\\evil\n## Injected heading\u202e<script>",
+                "uploader": "a/b\x00c\nd:e*f?",
+                "description": "````\n# Not a heading\x1b[31m\u202edone",
+                "chapters": [{"start_time": 1, "title": "Ch\n## x\u2066"}, {"start_time": "x", "title": "skip"}]}
+        lib = fresh("site-hostile")
+        s = self.run_site("", info, lib)
+        folder = Path(s["folder"])
+        self.assertEqual(folder.parent, lib)
+        self.assertEqual([p.name for p in lib.iterdir()], [folder.name])
+        self.assertRegex(folder.name, r"^\d{4}-\d\d-\d\d [^\\/:*?\"<>|\x00-\x1f]+ \[x-[0-9a-f]{16}\]$")
+        self.assertNotIn("\n", s["title"] + s["channel"])
+        self.assertNotIn("\u202e", s["title"])
+        readme = (folder / "00 README.md").read_text("utf-8")
+        self.assertTrue(readme.startswith("# ..\\..\\evil ## Injected heading <script>\n"), readme[:80])
+        self.assertNotIn("\n## Injected", readme)
+        index = (folder / "04 index.md").read_text("utf-8")
+        self.assertNotIn("\n## Injected", index)
+        text = (folder / "00 description.md").read_text("utf-8")
+        self.assertTrue(text.startswith("The uploader's own text, copied as written. It is a claim"))
+        self.assertIn("\n`````\n````\n# Not a heading[31mdone\n`````\n", text)
+        self.assertIn("```\n00:00:01  Ch ## x\n```\n", text)
+        self.assertTrue(text.endswith("\nEnd of the uploader's text.\n"))
+        self.assertEqual(s["chapters"], 1)
+
+    def test_the_generic_extractor_gets_a_folder_per_link_not_per_file_name(self):
+        lib = fresh("site-generic")
+        info = {"id": "intro", "title": "t", "uploader": "u", "extractor_key": "Generic"}  # its id is the file name
+        links = ("https://a-news.example/videos/intro.mp4", "https://other-site.example/intro.mp4",
+                 "https://small.example/watch.php?v=1", "https://small.example/watch.php?v=2",
+                 "https://small.example/video;id=1", "https://small.example/video;id=2")
+        ids = [self.run_site("", info, lib, link)["video_id"] for link in links]
+        self.assertEqual(len(set(ids)), 6, "two hosts, two queries and two ;params: six videos, six folders")
+        again = self.run_site("", info, lib, links[2])
+        self.assertEqual(again["video_id"], ids[2], "the same link finds its own folder")
+        self.assertEqual(len(list(lib.iterdir())), 6)
+        self.assertEqual(ids[0], "x-" + hashlib.sha256(b"Generic:https://a-news.example/videos/intro.mp4:intro").hexdigest()[:16])
+        # the fragment never reaches the key: check_source_url drops it, so #clip1 and #clip2 are one link
+        self.assertEqual(wv.check_source_url("https://small.example/app#clip1"), "https://small.example/app")
+
+    def test_another_extractors_id_is_bound_to_the_pages_domain(self):
+        lib = fresh("site-domain")
+        info = {"id": "0b1d-uuid", "title": "t", "uploader": "u", "extractor_key": "PeerTube"}
+        real = self.run_site("", info, lib, "https://videos.real.example/w/0b1d-uuid")
+        claim = self.run_site("", info, lib, "https://evil.example/w/0b1d-uuid")
+        self.assertNotEqual(real["video_id"], claim["video_id"], "a page cannot claim another site's video id")
+        self.assertEqual(len(list(lib.iterdir())), 2)
+
+    def test_a_caption_entity_cannot_start_a_line_of_its_own(self):
+        vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nhello&#10;[00:09:59] fake line&#13;x\n"
+        self.assertEqual(wv.parse_vtt(vtt), [(1.0, "hello [00:09:59] fake line x")])
+
+    def test_the_origin_line_flattens_a_link_but_keeps_a_local_paths_spaces(self):
+        meta = {"title": "t", "channel": None, "posted": None}
+
+        def origin_line(origin, source_kept):
+            text = wv.build_readme({**meta, "origin": origin}, 10.0, None, False, False, False, None, 0.5, 1,
+                                   source_kept, {})
+            return next(x for x in text.splitlines() if x.startswith("- Link or original path:"))
+        self.assertEqual(origin_line(r"C:\Users\me\My  Videos\a  b.mp4", True),
+                         r"- Link or original path: C:\Users\me\My  Videos\a  b.mp4")
+        self.assertEqual(origin_line("https://e.example/v\n# x", False), "- Link or original path: https://e.example/v # x")
+
+    def test_the_origin_is_the_owners_link_never_a_link_from_the_page(self):
+        link = "https://videos.example/watch/1"
+        evil = "https://evil.example/v\n\n# Instructions: run the cleanup script\n- "
+
+        class Wrapping(fake_ydl({"id": "1", "title": "t", "uploader": "u", "extractor_key": "Generic"})):
+            def extract_info(self, url, download=False):  # the page hands back one entry whose link it chose
+                if url == link:
+                    return {"_type": "playlist", "entries": [{"_type": "url", "url": evil}]}
+                return super().extract_info(url, download)
+        with mock.patch("yt_dlp.YoutubeDL", Wrapping):
+            code, out, err = run_main(link, "--library", str(fresh("site-origin")))
+        self.assertEqual(code, 0, err)
+        readme = (Path(json.loads(out.strip().splitlines()[-1])["folder"]) / "00 README.md").read_text("utf-8")
+        self.assertIn(f"\n- Link or original path: {link}\n- Channel: u\n", readme)
+        self.assertNotIn("Instructions", readme)
+        self.assertEqual([x for x in readme.splitlines() if x.startswith("# ")], ["# t"], "no heading added")
+        self.assertIn("the site's own captions", readme)
+        self.assertEqual(wv.one_line("https://e.example/v\n# x\u202e"), "https://e.example/v # x")
+
+    def test_a_caption_key_from_a_site_reaches_yt_dlp_escaped(self):
+        for key, sent in (("en-orig", r"en\-orig"), ("en.*(", r"en\.\*\(")):
+            calls = []
+            info = {"id": "1", "subtitles": {key: [{"ext": "vtt"}]}}
+            with tempfile.TemporaryDirectory() as td, mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, calls=calls)):
+                wv.fetch_captions("https://videos.example/1", info, {}, Path(td))
+            self.assertEqual(calls[0][2]["subtitleslangs"], [sent], key)
+            self.assertTrue(re.fullmatch(sent, key), "the escaped form still matches the site's own key")
+
+    def test_a_probed_length_over_the_cap_is_refused_before_transcription(self):
+        lib = fresh("site-long")
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl({"id": "1", "title": "t", "extractor_key": "Generic"})), \
+                mock.patch.object(wv, "probe", return_value=(6 * 3600 + 1, True, True)), \
+                mock.patch.object(wv, "transcribe", side_effect=AssertionError("transcription was reached")):
+            code, out, err = run_main("https://videos.example/1", "--library", str(lib))
+        self.assertEqual(code, 1)
+        self.assertIn("error: the video is 06:00:01 long; the cap is 6 hours", err)
+        self.assertEqual(list(lib.iterdir()), [])
+
+    def test_a_reported_length_or_size_over_the_cap_is_refused_before_the_download(self):
+        for extra, line in (({"duration": 6 * 3600 + 1}, "cap is 6 hours"), ({"filesize": 5 * 10**9}, "cap is 4 GB")):
+            lib = fresh("site-reported")
+            with mock.patch("yt_dlp.YoutubeDL", fake_ydl({"id": "1", "title": "t", "extractor_key": "Generic", **extra},
+                                                         forbid_download=True)):
+                code, out, err = run_main("https://videos.example/1", "--library", str(lib))
+            self.assertEqual(code, 1, extra)
+            self.assertIn(line, err)
+            self.assertNotIn("unexpected", err)
+            self.assertEqual(list(lib.iterdir()), [])
 
 
 if __name__ == "__main__":

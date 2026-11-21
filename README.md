@@ -4,7 +4,7 @@
 
 **Your coding agent can't watch a video. This gives it eyes.**
 
-Paste a YouTube link. Your agent reads every word with its timestamp, looks at what was on screen at that moment, and tells you what the video actually showed, not only what the transcript says.
+Paste a video link, from YouTube or any other public site. Your agent reads every word with its timestamp, looks at what was on screen at that moment, and tells you what the video actually showed, not only what the transcript says.
 
 - **It checks the words against the screen.** Code on a slide, a book held up to the camera, a diagram nobody explains out loud.
 - **It builds a brief from one video or several**, for you, for a class, or for your agent to learn from.
@@ -17,14 +17,14 @@ Works with Claude Code and Codex on Windows.
 
 ## How it works
 
-An agent cannot play video. This tool turns one YouTube link or one local video file into a folder holding a transcript with a time on every word, still frames named by the moment they appeared, one contact sheet per minute, and an index lining the two up. The agent reads the words, looks at what was on screen while they were spoken, and checks one against the other.
+An agent cannot play video. This tool turns one video link or one local video file into a folder holding a transcript with a time on every word, still frames named by the moment they appeared, one contact sheet per minute, and an index lining the two up. The agent reads the words, looks at what was on screen while they were spoken, and checks one against the other.
 
-Everything runs on your own machine. A downloaded YouTube file is deleted when the run ends.
+Everything runs on your own machine. A downloaded video file is deleted when the run ends.
 
 | In this repository | What it is |
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
-| `tests\` | 94 tests, run against five small generated test videos that ship with them. |
+| `tests\` | 140 tests, run against five small generated test videos that ship with them. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
@@ -40,7 +40,7 @@ Everything runs on your own machine. A downloaded YouTube file is deleted when t
 
 - git, to clone the repository. Without git, use Download ZIP below.
 
-What setup fetches, and from where: Python 3.13 and ffmpeg through winget if they are missing (it accepts the winget source and package agreements for you), the Python packages from PyPI (about 1.5 GB), and on the first test or first video the speech model from Hugging Face (about 3 GB, once). After that the only network use is fetching the video from YouTube.
+What setup fetches, and from where: Python 3.13 and ffmpeg through winget if they are missing (it accepts the winget source and package agreements for you), the Python packages from PyPI (about 1.5 GB, `pycryptodomex` among them, which lets yt-dlp decrypt AES-128 streams in Python), and on the first test or first video the speech model from Hugging Face (about 3 GB, once). After that the only network use is fetching the video from the link you give.
 
 ## Certificates
 
@@ -86,7 +86,7 @@ A ZIP is a snapshot. To get a later fix, download it again, unzip over the same 
 
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. Running setup again is safe.
 
-A passing test run ends with `Ran 87 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
+A passing test run ends with `Ran 140 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped.
 
 ## Use
 
@@ -113,11 +113,16 @@ After any change to `watch_video.py`, run the tests before using it again.
 
 ## Limits to know
 
-- YouTube links and local files only. English captions only.
+- One `https` video link from a public site, or a local file. A link with a username or password, a port other than 443 or an IP address for its host is refused, and so are playlists, pages with several videos, and live streams. English captions only.
+- While a link is fetched, every connection must be `https` and go to a public internet address, so a page cannot steer the tool into your own network. Downloads use yt-dlp's own Python code; ffmpeg is never handed a web address. A refusal ends the run with one line and nothing is kept.
+- An encrypted (AES-128) HLS stream, common on news sites, works: yt-dlp decrypts it in Python, and its key is fetched under the same rules as every other connection. A stream yt-dlp can only fetch through ffmpeg is refused, and the refusal says so in plain words.
+- A network that answers public names with private addresses (some proxies, DNS filters and company networks) is refused, because the tool cannot tell that from a page steering it into your network.
+- At most 6 hours long, 4 GB downloaded and 60 minutes to fetch, a page that is still arriving included. yt-dlp reads a web page, and any compressed response, whole into memory.
+- No logins: sites behind a login, paywalled and DRM-protected videos are out. Some sites block automated download and fail with the site's own error.
 - Proven by eye on short screen-recording videos with a presenter. Unproven on videos over 15 minutes, two-person podcasts, and drawing-heavy videos.
 - A caption, a whiteboard or a small held object over a talking head can be missed by the kept frames. Nothing is thrown away unseen: dropped frames are on their own contact sheets.
 - The Codex skill is the same text as the Claude one and is less proven in practice.
-- Downloading from YouTube is restricted by YouTube's terms. This tool is for private study: it keeps the video file only for the length of the run and the tool itself sends nothing anywhere.
+- Downloading from YouTube is restricted by YouTube's terms, and many other sites have terms of their own. This tool is for private study: it keeps the video file only for the length of the run and the tool itself sends nothing anywhere.
 
 The full list is in the header of `watch_video.py` and in Part 4 of `docs\BUILD-OUTLINE.md`.
 

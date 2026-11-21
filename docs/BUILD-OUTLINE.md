@@ -9,7 +9,7 @@ This is the outline of a working setup, written so someone else can rebuild it. 
 
 It was built and is used with Claude Code on Windows 11 with an NVIDIA GPU. Nothing in the design depends on Claude; any coding agent that can run a command and open images can use it.
 
-What this file is not: it is not the code. The script is one Python file of about 1,170 lines with a test file of 94 tests. This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
+What this file is not: it is not the code. The script is one Python file of about 1,500 lines with a test file of 140 tests. This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
 
 ---
 
@@ -27,7 +27,7 @@ An agent cannot play a video. It can read text and look at still pictures. So th
 |---|---|---|
 | Python | 3.13, in its own virtual environment | Keep the tool's packages away from everything else. |
 | ffmpeg and ffprobe | ffmpeg 9, on the PATH | Does all audio decoding and frame extraction. |
-| yt-dlp | 2026.10.26 | Fetches the video, its details and its captions. Update it often; YouTube changes break old versions. |
+| yt-dlp | 2026.10.26 | Fetches the video, its details and its captions, from YouTube or any other site it knows. Update it often; site changes break old versions. |
 | faster-whisper | 1.2.1, model `large-v3` | Speech to text with a time on every word. The model is about 3 GB and downloads once. |
 | NVIDIA GPU runtime | pip packages `nvidia-cublas-cu12`, `nvidia-cudnn-cu12` | Optional. Without a GPU it falls back to the CPU, which works and is much slower. |
 | numpy, pillow | current | Frame comparison and drawing the contact sheets. |
@@ -37,15 +37,17 @@ Everything runs on your own machine. No video, frame or transcript is sent to an
 
 ### How it is run
 
-    <venv python> watch_video.py "<youtube link or path to a video file>" [--library DIR]
+    <venv python> watch_video.py "<video link or path to a video file>" [--library DIR] [--system-certs]
 
 Progress goes to the error stream. The last line of normal output is one JSON summary. A failure exits non-zero with one line saying why.
 
 ### What it does, in order
 
-1. **Checks the link.** Only `youtube.com`, `www.youtube.com`, `m.youtube.com` and `youtu.be`, and only a single video. Playlists, channels, live and upcoming streams are refused. The link is rebuilt from the checked host before yt-dlp sees it, and yt-dlp is limited to its YouTube extractors.
+1. **Checks the link.** One video from any public site. The link must be `https`, with no username or password, no port other than 443, and a host name rather than an IP address; each refusal has its own line and happens before any network call. YouTube playlist and channel links are refused as before. The link is rebuilt from the checked parts before yt-dlp sees it.
+   **Guards every connection while yt-dlp runs.** Every connection must be `https` and go to a public internet address, checked on the address actually connected to, so a redirect, an embedded player, a manifest, a segment or a caption file cannot reach the user's own network (loopback, the home or office network, a VPN range). Downloads use yt-dlp's own Python code only; ffmpeg and other outside programs are never handed a web address. No cookies, no saved passwords, no proxies, no plugins. A refusal ends the run with one line naming the host, and nothing is kept.
+   **Takes one video, bounded.** A page with several videos is refused with the count. Live and upcoming streams are refused. At most 6 hours long, 4 GB downloaded in all, and 60 minutes to fetch. Sites behind a login, paywalls and DRM-protected videos are out, and some sites block automated download and fail with the site's own error.
 2. **Fetches the video** at up to 1080p into a temporary folder, plus the title, channel, length and **the date it was posted**. A local file is copied into the output folder instead and the original is left alone.
-3. **Fetches YouTube's own captions** if there are English ones (hand-made preferred over automatic). These are kept beside the tool's own transcript as a second opinion.
+3. **Fetches the site's own captions** if there are English ones (hand-made preferred over automatic). These are kept beside the tool's own transcript as a second opinion.
 4. **Transcribes the audio** with faster-whisper: GPU first, CPU if the GPU path fails. Word timestamps on, silence filter on, language detected automatically.
 5. **Pulls candidate frames** two ways and merges them: a regular sample, and every scene change ffmpeg detects.
 
@@ -60,7 +62,7 @@ Progress goes to the error stream. The last line of normal output is one JSON su
 7. **Draws contact sheets**: one grid image per minute of video, each small tile stamped with its time. The agent skims these and opens the full frame when a tile shows something with text.
 8. **Writes the index**: the whole video in time order, each stretch showing the time range, what was said, and the frames on screen during it.
 9. **Publishes safely.** All work happens in a hidden staging folder on the same drive and is swapped into place only after everything succeeded, so a failed run never leaves a half-built folder that looks finished.
-10. **Deletes the downloaded video.** A YouTube video file is never kept, even when the run fails.
+10. **Deletes the downloaded video.** A linked video file is never kept, even when the run fails.
 
 ### The frame picker
 
@@ -79,7 +81,7 @@ How it tells a screen from a camera: it cuts each frame into a grid of small blo
 
 ### What comes out
 
-One folder per video, named `<date pulled> <channel> - <title> [<video id>]`:
+One folder per video, named `<date pulled> <channel> - <title> [<video id>]`. A YouTube video keeps its own id; a video from any other site gets `x-` and 16 hexadecimal characters of a SHA-256 hash, so it can never be mistaken for a YouTube or a local file's folder. The hash is of the extractor's name, the whole link the owner gave (as the link check rebuilt it, query included) and the site's id. The link is in it because sites' own ids repeat: yt-dlp names a file by its file name, and a page with a plain `<video>` tag by its last path segment plus `-1`, so `/alice/video` and `/bob/video` would otherwise share a folder. With the link, `/a/video` and `/b/video`, or `watch.php?v=1` and `?v=2`, get two folders, and no page can claim another's. One video reached through two links also gets two, a harmless duplicate. The README's "Link or original path" is always the link the owner gave, never one taken from the page:
 
 | Item | Holds |
 |---|---|
@@ -97,7 +99,7 @@ The JSON summary printed at the end carries: folder, title, channel, video id, p
 
 ### Tests
 
-94 tests in one file, run with the same Python as the tool. They build small test videos on the fly (a screen where one line changes, a cursor blink, screens shown in the order A, B, A, C, a re-encoded copy of the same picture) and assert exactly which frames are kept. The frame picker was also checked by eye against one real video, stretch by stretch. Run the tests before changing the tool. There is also a `misses` file: when the agent finds something on a dropped sheet that should have been kept, it is logged there as a future test case.
+140 tests in one file, run with the same Python as the tool. They build small test videos on the fly (a screen where one line changes, a cursor blink, screens shown in the order A, B, A, C, a re-encoded copy of the same picture) and assert exactly which frames are kept. The frame picker was also checked by eye against one real video, stretch by stretch. Run the tests before changing the tool. There is also a `misses` file: when the agent finds something on a dropped sheet that should have been kept, it is logged there as a future test case.
 
 ---
 
@@ -209,7 +211,11 @@ Read these before trusting it on a new kind of video.
 - **A video playing inside a screen recording** reads as a camera picture, so its changes are dropped.
 - **One-character punctuation edits in small code text** can fall below the noise level and not register as a new frame.
 - **Proven on short videos only.** The 0.5 second sampling used up to 15 minutes was checked by eye on real footage. The 1, 2 and 5 second rates for longer videos are unproven. So are two-person podcasts and canvas or drawing-heavy videos.
-- **English captions only. YouTube only.** Other sites were left out on purpose.
+- **English captions only.** Any site's link is accepted, but sites behind a login, paywalled and DRM-protected videos are out, and some sites block automated download.
+- **Caps.** 6 hours long, 4 GB downloaded, 60 minutes to fetch. The time cap is checked while a video downloads and at each new connection, and at the deadline a timer shuts every connection still open, so a page that trickles in or a server that stalls ends too. yt-dlp reads a web page, and any compressed response, whole into memory.
+- **Encrypted streams.** An AES-128 encrypted HLS stream, common on news sites, works: `pycryptodomex` (installed by setup from `requirements.txt`) lets yt-dlp decrypt it in Python, and the key is fetched under the same https and public-address rules as every other connection. A stream yt-dlp can only fetch through ffmpeg (an unsupported feature, or AES-128 on an install without `pycryptodomex`) is refused, because the tool never hands ffmpeg a web address. The refusal says so in plain words.
+- **Networks that rewrite addresses.** A proxy, DNS filter or company network that answers public names with private addresses is refused by the address rule.
+- **Certificates come from `certifi`.** A network with its own certificates needs `--system-certs`.
 - **Two runs of the same video at once** are not supported.
 
 ### What went wrong while building it
