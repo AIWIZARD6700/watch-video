@@ -4,12 +4,12 @@ Sets up watch-video on this Windows machine. Safe to run again.
   powershell -ExecutionPolicy Bypass -File setup.ps1 -Agent claude
   powershell -ExecutionPolicy Bypass -File setup.ps1 -Agent codex -Library "E:\Video Library" -LearningDir "C:\Notes\AI Learning"
 
--Agent        claude, codex, both or none: whose skill folder gets the watch-video and grilling skills.
+-Agent        claude, codex, both or none: whose skill folder gets the watch-video skill.
 -Library      where video folders are written. Default: D:\Video Library, or <home>\Video Library with no D: drive.
 -LearningDir  where the learning workflow folders go. Left out: no learning folders are made.
 
 What it changes: creates .venv here; installs Python 3.13 and ffmpeg with winget only if they are missing;
-writes <agent home>\skills\watch-video (SKILL.md and BRIEF.md) and <agent home>\skills\grilling (an existing file that differs is backed up beside it first);
+writes <agent home>\skills\watch-video (SKILL.md and BRIEF.md; an existing file that differs is backed up beside it first);
 creates folders under -LearningDir and never overwrites a file there.
 #>
 param(
@@ -113,11 +113,7 @@ foreach ($a in $agents) {
     $skills = Join-Path $homes[$a] 'skills'
     Install-File (Join-Path $skills 'watch-video\SKILL.md') $skill
     if ($null -ne $brief) { Install-File (Join-Path $skills 'watch-video\BRIEF.md') $brief }
-    # The grilling skill is Matt Pocock's (MIT); it is copied unchanged with its licence. See grilling\SOURCE.txt.
-    foreach ($f in 'SKILL.md', 'agents\openai.yaml', 'LICENSE', 'SOURCE.txt') {
-        Install-File (Join-Path $skills "grilling\$f") ([IO.File]::ReadAllText((Join-Path $root "grilling\$f"), $utf8))
-    }
-    Say "skills written for ${a}: watch-video and grilling, in $skills"
+    Say "skill written for ${a}: watch-video, in $skills"
 }
 
 # 4. The learning workflow folders (never overwrites)

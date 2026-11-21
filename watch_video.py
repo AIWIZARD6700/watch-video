@@ -31,7 +31,7 @@ Assumptions (named here so nobody has to dig):
   screen is absorbed only while it lasts 2 s or less at 0.5 s sampling (20 s at 5 s sampling), after which it is
   kept; and a one-character punctuation edit in small code text ('.', ':', ',') scores below the re-encode noise
   and is not kept as a new frame.
-- Frame picker by kind (pick_frames; FABLE-WATCH-VIDEO-BRIEF-01 step 4, design note design/brief01-step3). Each
+- Frame picker by kind (pick_frames). Each
   candidate is a camera picture or a screen by its share of flat 8x8 blocks (pixel std < FLAT_STD): below
   CAMERA_MAX_FLAT camera, above SCREEN_MIN_FLAT screen, in between uncertain. Runs of one kind are stretches, stored
   in frames.json with their label: people (camera), content_with_presenter (a screen with a moving corner picture),

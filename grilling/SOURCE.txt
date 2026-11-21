@@ -1,9 +1,0 @@
-The grilling skill is by Matt Pocock and is not part of watch-video's own work.
-
-Source: https://github.com/mattpocock/skills
-Path:   skills/productivity/grilling
-Commit: 4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-Licence: MIT, copyright (c) 2026 Matt Pocock. The full text is in LICENSE beside this file and must stay with any copy.
-
-SKILL.md and agents/openai.yaml are unchanged from that commit. The same repository holds related skills
-(grill-me, grill-with-docs) that are not included here.

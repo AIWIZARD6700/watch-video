@@ -29,7 +29,7 @@ when some kept frame lies between `time` and `until`. When the folder is absent 
 ## Preserving the candidate frames of a new video
 
 The tool deletes a YouTube video after a run and keeps only the picked frames, so a miss needs the candidates saved
-first. Run the step-3 tool from `before-image-2026-11-10-brief01-step4\watch_video.py` on the same link with
-`--library` pointing at a scratch folder: it keeps nearly every candidate (it drops only near-duplicates, a
-candidate whose worst 8x8 block differs by 5.0 or less from a kept frame, so a very small change can be missing). Copy its
-`02 frames` folder to `tests\real\<video id>\frames`, as was done for 3MP8D-mdheA.
+first. That takes a version of the tool that keeps nearly every candidate, dropping only near-duplicates (a
+candidate whose worst 8x8 block differs by 5.0 or less from a kept frame, so a very small change can be missing).
+That version is not shipped in this repository. Run it on the same link with `--library` pointing at a scratch
+folder and copy its `02 frames` folder to `tests\real\<video id>\frames`, as was done for 3MP8D-mdheA.

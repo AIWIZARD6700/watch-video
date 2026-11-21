@@ -32,10 +32,6 @@ The note formats are in `TEMPLATES.md`. Read it before writing your first note o
 
 The video is finished when the owner has ruled on its candidates and the session record names every file written.
 
-## Planning with the owner
-
-When the owner says "plan", "scope", "grill me" or "interview me", run the `grilling` skill: rounds of numbered questions, each with your recommended answer, until every decision is settled. Look up facts yourself; put decisions to the owner. Act on the plan only after the owner confirms the shared understanding.
-
 ## Talking with the owner
 
 - **Back brief first.** Before you recommend anything, or act on something the owner explained, say back in one or two sentences what the owner is trying to achieve. A misread is corrected here, cheaply.
