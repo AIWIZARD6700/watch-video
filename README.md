@@ -1,5 +1,7 @@
 # watch-video
 
+![A robot sits on the floor of a dark room, watching a presenter on a wall screen through a beam of warm light](docs/hero.webp)
+
 **Your coding agent can't watch a video. This gives it eyes.**
 
 Paste a YouTube link. Your agent reads every word with its timestamp, looks at what was on screen at that moment, and tells you what the video actually showed, not only what the transcript says.
