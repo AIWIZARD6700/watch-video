@@ -114,7 +114,7 @@ After any change to `watch_video.py`, run the tests before using it again.
 
 ## Limits to know
 
-- One `https` video link from a public site, or a local file. A link with a username or password, a port other than 443 or an IP address for its host is refused, and so are playlists, pages with several videos, and live streams. The site's captions are taken in the video's own language, or in English when they were written by a person; a machine translation is never taken. The tool translates nothing: the agent writes its notes and briefs in your language and says the translation is its own.
+- One `https` video link from a public site, or a local file. A link with a username or password, a port other than 443 or an IP address for its host is refused, and so are playlists, pages with several videos, and live streams. The site's captions are taken in the language the site reports for the video, or in English when they were written by a person; a machine translation is never taken. A track written by a person leads the index, cue by cue, when the speech model scores its language 0.2 or more (with no score to go on (no speech found, or a language code the speech model does not list), when it is in the language the site reports), and the tool's own transcript is made every time as the cross-check. Every caption, transcript line and site title written into the index and the README is escaped: no image, tag, embed or Markdown link can form; a bare web address may still show as a clickable link, and nothing is fetched unless it is clicked. When the speech filter keeps little of the audio (a song, speech over music) it is lowered and the README says so. The tool translates nothing: the agent writes its notes and briefs in your language and says the translation is its own.
 - While a link is fetched, every connection must be `https` and go to a public internet address, so a page cannot steer the tool into your own network. Downloads use yt-dlp's own Python code; ffmpeg is never handed a web address. A refusal ends the run with one line and nothing is kept.
 - An encrypted (AES-128) HLS stream, common on news sites, works: yt-dlp decrypts it in Python, and its key is fetched under the same rules as every other connection. A stream yt-dlp can only fetch through ffmpeg is refused, and the refusal says so in plain words.
 - A network that answers public names with private addresses (some proxies, DNS filters and company networks) is refused, because the tool cannot tell that from a page steering it into your network.
@@ -126,6 +126,42 @@ After any change to `watch_video.py`, run the tests before using it again.
 - Downloading from YouTube is restricted by YouTube's terms, and many other sites have terms of their own. This tool is for private study: it keeps the video file only for the length of the run and the tool itself sends nothing anywhere.
 
 The full list is in the header of `watch_video.py` and in Part 4 of `docs\BUILD-OUTLINE.md`.
+
+## Languages
+
+The speech model (Whisper large-v3 through faster-whisper) runs on this machine; no audio, frame or text is sent to any service. It writes the transcript in the language spoken, and the tool itself translates nothing. The agent reading the video writes its notes and briefs in your language and marks them as its own translation.
+
+The language is named from the first 30 seconds of speech. The README of each video gives the top languages the model scored, with their scores, and says "uncertain between" two of them when the scores do not settle it. A language outside the list below is named as the nearest one the model knows, and a low score is the only sign of it. Accuracy differs by language and is weaker for the less widely recorded ones.
+
+These are the 100 language codes the model knows (Serbian, Croatian and Bosnian are separate). The codes are read from the installed model; the names follow OpenAI's published Whisper language table.
+
+| Code | Language | Code | Language | Code | Language | Code | Language |
+|---|---|---|---|---|---|---|---|
+| `af` | Afrikaans | `am` | Amharic | `ar` | Arabic | `as` | Assamese |
+| `az` | Azerbaijani | `ba` | Bashkir | `be` | Belarusian | `bg` | Bulgarian |
+| `bn` | Bengali | `bo` | Tibetan | `br` | Breton | `bs` | Bosnian |
+| `ca` | Catalan | `cs` | Czech | `cy` | Welsh | `da` | Danish |
+| `de` | German | `el` | Greek | `en` | English | `es` | Spanish |
+| `et` | Estonian | `eu` | Basque | `fa` | Persian | `fi` | Finnish |
+| `fo` | Faroese | `fr` | French | `gl` | Galician | `gu` | Gujarati |
+| `ha` | Hausa | `haw` | Hawaiian | `he` | Hebrew | `hi` | Hindi |
+| `hr` | Croatian | `ht` | Haitian Creole | `hu` | Hungarian | `hy` | Armenian |
+| `id` | Indonesian | `is` | Icelandic | `it` | Italian | `ja` | Japanese |
+| `jw` | Javanese | `ka` | Georgian | `kk` | Kazakh | `km` | Khmer |
+| `kn` | Kannada | `ko` | Korean | `la` | Latin | `lb` | Luxembourgish |
+| `ln` | Lingala | `lo` | Lao | `lt` | Lithuanian | `lv` | Latvian |
+| `mg` | Malagasy | `mi` | Maori | `mk` | Macedonian | `ml` | Malayalam |
+| `mn` | Mongolian | `mr` | Marathi | `ms` | Malay | `mt` | Maltese |
+| `my` | Myanmar (Burmese) | `ne` | Nepali | `nl` | Dutch | `nn` | Nynorsk (Norwegian Nynorsk) |
+| `no` | Norwegian | `oc` | Occitan | `pa` | Punjabi | `pl` | Polish |
+| `ps` | Pashto | `pt` | Portuguese | `ro` | Romanian | `ru` | Russian |
+| `sa` | Sanskrit | `sd` | Sindhi | `si` | Sinhala | `sk` | Slovak |
+| `sl` | Slovenian | `sn` | Shona | `so` | Somali | `sq` | Albanian |
+| `sr` | Serbian | `su` | Sundanese | `sv` | Swedish | `sw` | Swahili |
+| `ta` | Tamil | `te` | Telugu | `tg` | Tajik | `th` | Thai |
+| `tk` | Turkmen | `tl` | Tagalog | `tr` | Turkish | `tt` | Tatar |
+| `uk` | Ukrainian | `ur` | Urdu | `uz` | Uzbek | `vi` | Vietnamese |
+| `yi` | Yiddish | `yo` | Yoruba | `yue` | Cantonese | `zh` | Chinese |
 
 ## Licence and status
 

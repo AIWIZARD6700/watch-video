@@ -27,6 +27,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
 import yt_dlp
 from PIL import Image, ImageDraw, ImageFont
 
@@ -43,6 +44,7 @@ import watch_video as wv  # noqa: E402
 KNOWN_WORDS = {"quick", "brown", "fox", "jumps", "lazy", "dog", "testing", "builds", "careful", "software"}  # not "five": Whisper writes 12345
 NAME_RE = re.compile(r"^\d\dh\d\dm\d\ds\d{3}\.jpg$")
 FRAME_LINK_RE = re.compile(r"\]\((02%20frames/[^)]+)\)")
+MD_MARK = r"[\\`*_\[\]()<>!#|%$~=^&]"  # what md_escape escapes; checked after its escaped pairs are taken out
 SPEECH, SILENT = FX / "fixture.mp4", FX / "fixture_silent.mp4"
 STATIC, JITTER, AUDIO_ONLY = FX / "fixture_static_noaudio.mp4", FX / "fixture_jitter_noaudio.mp4", FX / "fixture_audio_only.m4a"
 
@@ -291,12 +293,34 @@ class PureFunctionTest(unittest.TestCase):
         self.assertEqual(len(set(names)), len(names))
 
     def test_parse_vtt_rolling_auto_captions(self):
-        self.assertEqual(wv.parse_vtt(ROLLING_VTT),
-                         [(1.0, "all right so here we are in front of the"), (3.01, "elephants")])
+        self.assertEqual(wv.parse_vtt(ROLLING_VTT, auto=True),
+                         [(1.0, 3.0, "all right so here we are in front of the"), (3.01, 5.0, "elephants")])
 
     def test_parse_vtt_manual_with_hours_and_cue_ids(self):
         self.assertEqual(wv.parse_vtt(MANUAL_VTT),
-                         [(3723.5, "Hello there."), (3725.0, "Second line"), (3725.0, "with two lines")])
+                         [(3723.5, 3725.0, "Hello there."), (3725.0, 3726.0, "Second line with two lines")])
+
+    def test_parse_vtt_a_two_line_cue_is_one_item_with_its_end(self):
+        vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:04.500\nfirst line\nsecond line\n"
+        self.assertEqual(wv.parse_vtt(vtt), [(1.0, 4.5, "first line second line")])
+
+    def test_parse_vtt_a_repeated_line_survives_in_a_persons_track_and_collapses_in_an_automatic_one(self):
+        chorus = ("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nla la la\n\n00:00:03.000 --> 00:00:05.000\nla la la\n\n"
+                  "00:00:05.000 --> 00:00:07.000\nla la la\n")
+        self.assertEqual(wv.parse_vtt(chorus), [(1.0, 3.0, "la la la"), (3.0, 5.0, "la la la"), (5.0, 7.0, "la la la")])
+        self.assertEqual(wv.parse_vtt(chorus, auto=True), [(1.0, 3.0, "la la la")])
+
+    def test_parse_vtt_overlapping_and_unsorted_cues_come_back_sorted_and_clamped(self):
+        vtt = ("WEBVTT\n\n00:00:05.000 --> 00:00:09.000\nthird\n\n00:00:01.000 --> 00:00:04.000\nfirst\n\n"
+               "00:00:02.000 --> 00:00:06.000\nsecond\n\n00:00:02.000 --> 00:00:03.000\nsame start\n\n"
+               "00:00:20.000 --> 00:00:22.000\npast the end\n")
+        # "second" is left with no length by the next cue's equal start, and the last starts after the end: each is
+        # joined to the cue before it; no text is lost
+        self.assertEqual(wv.parse_vtt(vtt, duration=8.0),
+                         [(1.0, 2.0, "first second"), (2.0, 3.0, "same start"), (5.0, 8.0, "third past the end")])
+        # a first cue left with no length has nothing before it and goes to the cue after it
+        vtt2 = "WEBVTT\n\n00:00:01.000 --> 00:00:01.000\nopening\n\n00:00:01.000 --> 00:00:02.000\nnext\n"
+        self.assertEqual(wv.parse_vtt(vtt2), [(1.0, 2.0, "opening next")])
 
     def test_pick_caption_prefers_manual_over_auto(self):
         both = {"subtitles": {"en": [{}]}, "automatic_captions": {"en": [{}], "en-orig": [{}]}}
@@ -704,18 +728,20 @@ class PipelineTest(unittest.TestCase):
     def test_the_readme_names_the_caption_language_and_kind_taken(self):
         cases = (
             ({"language": "sr", "automatic_captions": {"sr-orig": [{}], "en": [{}]}},
-             "YouTube's own automatic (speech recognition) captions with times, in `sr-orig`, the video's original "
-             "language"),
+             "YouTube's own automatic (speech recognition) captions with times, labelled `sr-orig`; an automatic track "
+             "never leads the index"),
             ({"language": "sr", "subtitles": {"sr": [{}]}},
-             "YouTube's own captions with times, written by a person, in `sr`, the video's original language"),
+             "YouTube's own captions with times, written by a person, labelled `sr`, the original language YouTube "
+             "reports (the speech model gave no score for it); this is the uploader's transcript and it leads the index"),
             ({"language": "sr", "subtitles": {"en": [{}]}},
-             "captions from YouTube with times, in `en`: a translation by a person, not the video's original "
-             "language `sr`"),
+             "captions from YouTube with times, written by a person, labelled `en`; YouTube reports the video's "
+             "original language as `sr` and the speech model gave no score for `en`, so they do not lead the index"),
             ({"subtitles": {"de": [{}]}},
-             "captions from YouTube with times, written by a person, in `de` (the language as the site names it); "
-             "YouTube does not report the video's original language, so they may be a translation"),
+             "captions from YouTube with times, written by a person, labelled `de`; YouTube does not report the "
+             "video's original language and the speech model gave no score for `de`, so they do not lead the index"),
             ({"language": "sr", "automatic_captions": {"en": [{}]}},
-             "YouTube's own captions with times (none in the video's language or in English were found or fetched"),
+             "YouTube's own captions with times (none in the language YouTube reports for the video or in English "
+             "were found or fetched"),
         )
         for extra, line in cases:
             with mock.patch("yt_dlp.YoutubeDL", fake_ydl({**GOOD_INFO, **extra})):
@@ -723,14 +749,18 @@ class PipelineTest(unittest.TestCase):
             self.assertEqual(code, 0, err)
             readme = (Path(json.loads(out.strip().splitlines()[-1])["folder"]) / "00 README.md").read_text("utf-8")
             self.assertIn(f"- `01 transcript/captions.txt`: {line}", readme, extra)
-            self.assertNotIn("own captions with times, in `en`", readme, "a translation is never the site's own")
+            row = next(x for x in readme.splitlines() if x.startswith("- `01 transcript/captions.txt`: "))
+            self.assertNotIn("translation", row, "the tool never says what a track's language really is")
 
     def test_the_spoken_language_is_reported_and_null_when_there_is_no_speech(self):
         seg = [{"id": 0, "start": 0.0, "end": 1.0, "text": "Здраво", "words": []}]
-        for result, lang, prob, line in ((("cpu", "sr", 0.874, seg), "sr", 0.874,
-                                          "- Spoken language: `sr`, detected by the speech model (probability 0.87); "
-                                          "the transcript is in this language"),
-                                         (("cpu", None, None, []), None, None, "- Spoken language: none, no speech found")):
+        voice = {"voice_filter": "default", "voice_filter_kept_seconds": {"default": 1.0, "lowered": 1.0}}
+        heard = [["sr", 0.874], ["hr", 0.08], ["bs", 0.03]]
+        for result, lang, prob, line in ((("cpu", "sr", 0.874, seg, voice, heard + [["ru", 0.001]]), "sr", 0.874,
+                                          "- Spoken language: `sr`, detected by the speech model (score 0.874; next "
+                                          "hr (0.080), bs (0.030)); the transcript is in this language"),
+                                         (("cpu", None, None, [], voice, []), None, None,
+                                          "- Spoken language: none, no speech found")):
             with mock.patch.object(wv, "transcribe", return_value=result):
                 code, out, err = run_main(str(SILENT), "--library", str(fresh("spoken")))
             self.assertEqual(code, 0, err)
@@ -739,6 +769,8 @@ class PipelineTest(unittest.TestCase):
             folder = Path(s["folder"])
             t = json.loads((folder / "01 transcript" / "transcript.json").read_text("utf-8"))
             self.assertEqual((t["language"], t["language_probability"]), (lang, prob))
+            self.assertEqual(s["languages_heard"], heard if lang else [])
+            self.assertEqual(t["languages_heard"], heard if lang else [])
             self.assertIn(line, (folder / "00 README.md").read_text("utf-8").splitlines())
 
     def test_transcribe_reports_no_language_when_no_segment_survives(self):
@@ -749,17 +781,329 @@ class PipelineTest(unittest.TestCase):
             start, end, text, words = 0.0, 1.0, " hi ", []
 
         for segs, want in (([], ("cpu", None, None, [])), ([Seg()], ("cpu", "en", 0.31))):
-            class Model:
-                def __init__(self, path, device, compute_type):
-                    if device == "cuda":
-                        raise RuntimeError("no GPU in this test")
-
-                def transcribe(self, audio, **kw):
-                    return iter(segs), Info()
-            with mock.patch("faster_whisper.WhisperModel", Model), mock.patch.object(wv, "load_audio"), \
-                    mock.patch.object(wv, "resolve_model_path", return_value="m"), mock.patch.object(wv, "log"):
-                got = wv.transcribe("x.mp4")
+            got = self._transcribe_with(segs, Info)
             self.assertEqual(got[:len(want)], want)
+        self.assertEqual(self._transcribe_with([], Info)[5], [], "no languages are reported when no speech was found")
+
+    def _transcribe_with(self, segs, info):
+        class Model:
+            def __init__(self, path, device, compute_type):
+                if device == "cuda":
+                    raise RuntimeError("no GPU in this test")
+
+            def transcribe(self, audio, **kw):
+                return iter(segs), info()
+        with mock.patch("faster_whisper.WhisperModel", Model), mock.patch.object(wv, "load_audio"), \
+                mock.patch("faster_whisper.vad.get_speech_timestamps", return_value=[]), \
+                mock.patch.object(wv, "resolve_model_path", return_value="m"), mock.patch.object(wv, "log"):
+            return wv.transcribe("x.mp4")
+
+    def test_transcribe_returns_the_languages_scored_highest_first(self):
+        class Info:  # faster-whisper's all_language_probs; the order it comes in is not relied on
+            language, language_probability = "en", 0.946
+            all_language_probs = [("ru", 0.0121), ("en", 0.946), ("la", 0.004), ("km", 0.008), ("fr", 0.003)]
+
+        class Seg:
+            start, end, text, words = 0.0, 1.0, " hi ", []
+        got = self._transcribe_with([Seg()], Info)
+        self.assertEqual(got[5][:wv.HEARD_SHOWN], [["en", 0.946], ["ru", 0.012], ["km", 0.008]])
+
+    def _transcribe_with_filter(self, kept_default, kept_lowered):
+        """transcribe with the voice filter patched to keep the given seconds at threshold 0.5 and at the lower one;
+        returns (the result, the keyword arguments the model was called with)."""
+        calls = []
+
+        class Info:
+            language, language_probability = "en", 0.9
+
+        class Seg:
+            start, end, text, words = 0.0, 1.0, " hi ", []
+
+        class Model:
+            def __init__(self, path, device, compute_type):
+                if device == "cuda":
+                    raise RuntimeError("no GPU in this test")
+
+            def transcribe(self, audio, **kw):
+                calls.append(kw)
+                return iter([Seg()]), Info()
+
+        self.measured = []
+
+        def kept(audio, vad_options=None, sampling_rate=16000, **kw):
+            self.measured.append(vad_options.threshold)
+            secs = kept_default if vad_options.threshold == 0.5 else kept_lowered
+            return [{"start": 0, "end": int(secs * 16000)}] if secs else []
+        with mock.patch("faster_whisper.WhisperModel", Model), \
+                mock.patch("faster_whisper.vad.get_speech_timestamps", side_effect=kept), \
+                mock.patch.object(wv, "load_audio", return_value=np.zeros(16000 * 220, dtype=np.float32)), \
+                mock.patch.object(wv, "resolve_model_path", return_value="m"), mock.patch.object(wv, "log"):
+            got = wv.transcribe("x.mp4")
+        return got, calls
+
+    def test_a_thin_voice_filter_is_lowered_and_the_result_says_so(self):
+        got, calls = self._transcribe_with_filter(16.2, 146.5)  # the song: the default filter kept 16.2 of 220 s
+        self.assertEqual(calls[0].get("vad_parameters"), {"threshold": 0.1})
+        self.assertTrue(calls[0]["vad_filter"])
+        self.assertEqual(got[4], {"voice_filter": "lowered",
+                                  "voice_filter_kept_seconds": {"default": 16.2, "lowered": 146.5}})
+
+    def test_the_voice_filter_is_unchanged_when_lowering_adds_little_or_there_is_no_voice(self):
+        for k, low in ((10.0, 12.0), (0.0, 3.0), (0.0, 0.0)):
+            got, calls = self._transcribe_with_filter(k, low)
+            self.assertEqual(calls[0], {"word_timestamps": True, "vad_filter": True}, (k, low))
+            self.assertEqual(got[4], {"voice_filter": "default",
+                                      "voice_filter_kept_seconds": {"default": k, "lowered": low}})
+
+    # the leading text (brief: uploader transcript first, part B)
+    CUES = [(0.0, 5.0, "line one"), (5.0, 10.0, "line two"), (20.0, 25.0, "line three")]
+    TOOL = [{"start": 1.0, "end": 4.0, "text": "tool one"}, {"start": 12.0, "end": 18.0, "text": "tool in the gap"}]
+    FRAMES = [{"file": wv.frame_name(t), "seconds": t, "held_seconds": 6.0} for t in (0.0, 6.0, 12.0, 18.0, 24.0)]
+
+    EN = [["en", 0.95], ["ru", 0.01], ["km", 0.008]]
+
+    def _index(self, kind="manual", lang="en", original="en", scores=EN, cues=None, tool=None, title="probe"):
+        captions = {"cues": cues or self.CUES, "kind": kind, "language": lang, "original": original}
+        return wv.build_index(title, tool if tool is not None else self.TOOL, self.FRAMES, 30.0, (), captions, scores)
+
+    def _readme(self, captions=None, scores=EN, title="t", channel="c"):
+        return wv.build_readme({"title": title, "channel": channel, "posted": None, "origin": LINK}, 30.0, "cpu", True,
+                               False, True, captions, 0.5, 5, False, {}, scores)
+
+    def test_a_persons_track_in_the_heard_language_leads_cue_by_cue_with_the_tools_lines_in_its_gaps(self):
+        index = self._index()
+        self.assertIn("Leading text: the uploader's transcript, `01 transcript/captions.txt`", index)
+        for line in ("line one", "line two", "line three"):
+            self.assertIn(f"\nUploader's transcript: {line}\n", index)
+        self.assertNotIn("Said:", index)
+        gap = [b for b in re.split(r"\n(?=## )", index) if "(no line in the uploader's transcript)" in b]
+        self.assertEqual(len(gap), 1, index)
+        self.assertTrue(gap[0].startswith("## 00:00:10 - 00:00:20 (no line in the uploader's transcript)"), gap[0])
+        self.assertIn("Tool transcript: tool in the gap", gap[0])
+        self.assertNotIn("tool one", index, "a tool line under a cue is not repeated")
+        self.assertNotIn("(no speech)", index)
+
+    def test_an_automatic_track_does_not_lead(self):
+        index = self._index(kind="auto", lang="en-orig")
+        self.assertIn("Leading text: the tool's transcript, `01 transcript/transcript.json`", index)
+        self.assertIn("\nSaid: tool one\n", index)
+        self.assertNotIn("Uploader's transcript", index)
+
+    def test_a_track_whose_language_the_model_scores_under_the_floor_does_not_lead_and_is_warned_about(self):
+        de = {"cues": self.CUES, "kind": "manual", "language": "de", "original": "de"}
+        scores = [["en", 0.95], ["ru", 0.01], ["de", 0.001]]  # the site reports de as the original
+        warning = "Warning: the text track is labelled de; the tool hears en (0.950), ru (0.010). The track does not lead."
+        self.assertEqual(wv.leading_text(de, scores), ("transcript", warning, 0.001))
+        self.assertNotIn("translation", wv.leading_text(de, scores)[1])
+        index = self._index(lang="de", original="de", scores=scores)
+        self.assertIn("\nSaid: tool one\n", index)
+        self.assertNotIn("Uploader's transcript", index)
+        readme = self._readme(de, scores)
+        self.assertIn(f"\n- {warning}\n", readme)
+        self.assertIn("labelled `de`; the speech model scores that language 0.001, under 0.2, so they do not lead", readme)
+        self.assertNotIn("translation", readme)
+        self.assertIn("- Leading text: the tool's transcript", readme)
+
+    def test_a_track_leads_when_the_model_scores_its_language_at_the_floor_or_more(self):
+        sr = [["hr", 0.55], ["sr", 0.40], ["bs", 0.04]]  # Serbian, Croatian and Bosnian are separate model codes
+        self.assertIn("\nUploader's transcript: line one\n", self._index(lang="sr", original=None, scores=sr))
+        self.assertIn("\nUploader's transcript: line one\n", self._index(lang="sr-Latn", original="hr", scores=sr))
+        self.assertNotIn("Uploader's transcript", self._index(lang="bs", original="bs", scores=sr), "0.04 is under 0.2")
+
+    def test_when_no_score_can_be_had_the_sites_reported_language_decides(self):
+        for lang, scores, tool in (("en", [], []), ("nb", self.EN, None), ("fil", self.EN, None)):  # none; not listed
+            self.assertIn("\nUploader's transcript: line one\n",
+                          self._index(lang=lang, original=lang.split("-")[0], scores=scores, tool=tool), lang)
+            self.assertNotIn("Uploader's transcript", self._index(lang=lang, original="sr", scores=scores, tool=tool))
+            self.assertNotIn("Uploader's transcript", self._index(lang=lang, original=None, scores=scores, tool=tool))
+
+    def test_the_readme_names_what_was_heard_and_says_uncertain_when_it_is(self):
+        def line(scores):
+            return next(x for x in self._readme(scores=scores).splitlines() if x.startswith("- Spoken language: "))
+        self.assertEqual(line(self.EN), "- Spoken language: `en`, detected by the speech model (score 0.950; next "
+                                        "ru (0.010), km (0.008)); the transcript is in this language")
+        self.assertEqual(line([["hr", 0.55], ["sr", 0.40], ["bs", 0.04]]),
+                         "- Spoken language: uncertain between `hr` (0.550) and `sr` (0.400), scored by the speech model "
+                         "from the first 30 seconds of speech; the transcript is written in its top choice, `hr`")
+        self.assertTrue(line([["en", 0.4], ["de", 0.1], ["nl", 0.1]]).startswith(
+            "- Spoken language: uncertain between `en` (0.400) and `de` (0.100)"))
+        self.assertEqual(line([]), "- Spoken language: none, no speech found")
+
+    def test_the_readmes_languages_table_lists_exactly_the_models_codes(self):
+        from faster_whisper.tokenizer import _LANGUAGE_CODES
+        text = (TOOL / "README.md").read_text("utf-8")
+        section = text.split("\n## Languages\n", 1)[1].split("\n## ", 1)[0]
+        codes = re.findall(r"\| `([a-z]{2,3})` \|", section)
+        self.assertEqual(sorted(codes), sorted(_LANGUAGE_CODES))
+        self.assertEqual(len(codes), 100)
+
+    def test_a_strangers_text_cannot_form_an_image_tag_or_link_in_the_index(self):
+        vtt = ("WEBVTT\n\n00:00:01.000 --> 00:00:05.000\n&lt;img src=https://evil.example/a.png&gt; "
+               "![x](https://evil.example/b.png) [00:09:59.000](02%20frames/00h09m59s000.jpg) *bold* `tick` # h | t "
+               "_under_ back\\*slash\n")
+        cues = wv.parse_vtt(vtt)
+        self.assertIn("<img", cues[0][2], "parse_vtt hands the raw tag on; the index must make it inert")
+        text = cues[0][2]
+        for index, line in ((self._index(cues=cues, tool=[]), "Uploader's transcript: "),
+                            (self._index(kind="auto", tool=[{"start": 1.0, "end": 5.0, "text": text}]), "Said: "),
+                            (self._index(cues=[(0.0, 1.0, "a"), (20.0, 25.0, "b")],
+                                         tool=[{"start": 2.0, "end": 5.0, "text": text}]), "Tool transcript: ")):
+            row = next(x for x in index.splitlines() if x.startswith(line))
+            self.assertNotRegex(index, r"(?<!\\)<img", "an unescaped tag would form")
+            self.assertNotIn("](", row)
+            self.assertEqual(FRAME_LINK_RE.findall(row), [])
+            self.assertNotRegex(re.sub(r"\\.", "", row), MD_MARK, "every Markdown mark in the stranger's text is escaped")
+            self.assertFalse([x for x in FRAME_LINK_RE.findall(index) if "00h09m59s000" in x], "no forged frame link")
+            self.assertTrue(FRAME_LINK_RE.findall(index), "the tool's own frame links still do")
+        # the site's title and channel are a stranger's text too, in the index and README headings
+        title = wv.one_line("![x](https://evil.example/c.png) &lt;img src=https://evil.example/d.png&gt; <img src=e> "
+                            "[00:09:59.000](02%20frames/00h09m59s000.jpg) _u_ back\\*slash")
+        for row in (self._index(title=title).splitlines()[0], self._readme(title=title).splitlines()[0],
+                    next(x for x in self._readme(channel=title).splitlines() if x.startswith("- Channel: "))):
+            self.assertNotRegex(row, r"(?<!\\)<img", row)
+            self.assertNotIn("](", row)
+            self.assertEqual(FRAME_LINK_RE.findall(row), [])
+            site_text = re.sub(r"^(# Index: |# |- Channel: )", "", row)
+            self.assertNotRegex(re.sub(r"\\.", "", site_text), MD_MARK, row)
+
+    def test_the_two_texts_are_checked_against_each_other(self):
+        track = {"cues": [(i * 10.0, i * 10.0 + 9.0, f"line {i}") for i in range(10)], "kind": "manual",
+                 "language": "en", "original": "en"}
+        self.assertEqual(wv.text_warning(track, []),
+                         "Warning: the uploader's transcript has 10 lines to 00:01:39 and the tool's transcript has 0 "
+                         "lines to 00:00:00; one may be partial.")
+        agree = [{"start": i * 10.0, "end": i * 10.0 + 8.0, "text": f"heard {i}"} for i in range(9)]
+        self.assertIsNone(wv.text_warning(track, agree))
+        self.assertIn("the site's automatic captions have 10 lines", wv.text_warning({**track, "kind": "auto"}, []))
+        self.assertIsNone(wv.text_warning(None, agree))
+        short = [{"start": 0.0, "end": 40.0, "text": "x"}] * 5  # the tool's transcript reaches 40 s of 99 s
+        self.assertIn("the tool's transcript has 5 lines to 00:00:40", wv.text_warning(track, short))
+        four = [{"start": i * 25.0, "end": i * 25.0 + 24.0, "text": "x"} for i in range(3)] + \
+            [{"start": 75.0, "end": 99.0, "text": "x"}]  # the same reach, under half the lines
+        self.assertEqual(wv.text_warning(track, four),
+                         "Warning: the uploader's transcript has 10 lines to 00:01:39 and the tool's transcript has 4 "
+                         "lines to 00:01:39; one may be partial.")
+        one = {**track, "cues": [(0.0, 5.0, "x")]}
+        self.assertIn("has 1 line to 00:00:05 and the tool's transcript has 0 lines", wv.text_warning(one, []))
+
+    def test_a_score_of_exactly_the_floor_leads_and_one_just_under_does_not(self):
+        de = {"cues": self.CUES, "kind": "manual", "language": "de", "original": "de"}
+        self.assertEqual(wv.leading_text(de, [["en", 0.7], ["de", 0.2]])[:2], ("uploader", None))
+        self.assertEqual(wv.leading_text(de, [["en", 0.7], ["de", 0.199]])[0], "transcript")
+
+    def test_many_cues_sharing_one_start_are_joined_in_linear_time(self):
+        cues = [(1.0, 2.0, f"c{i}") for i in range(100000)]
+        t = time.perf_counter()
+        got = wv.fit_cues(cues, 10.0)
+        self.assertLess(time.perf_counter() - t, 1.0)
+        self.assertEqual([(s, e) for s, e, _ in got], [(1.0, 2.0)])
+        self.assertEqual(got[0][2].split(), [f"c{i}" for i in range(100000)])
+
+    def test_md_escape_escapes_the_six_marks_obsidian_and_extended_markdown_read(self):
+        self.assertEqual(wv.md_escape("% $ ~ = ^ &"), r"\% \$ \~ \= \^ \&")
+        self.assertEqual(wv.md_escape("a: b."), "a: b.", "colons and full stops are left alone")
+
+    def test_a_line_break_in_the_tools_transcript_or_a_local_title_starts_no_new_line(self):
+        broken = "one\n# two"
+        for index, row in ((self._index(kind="auto", tool=[{"start": 1.0, "end": 5.0, "text": broken}]), "Said: "),
+                           (self._index(cues=[(0.0, 1.0, "a"), (20.0, 25.0, "b")],
+                                        tool=[{"start": 2.0, "end": 5.0, "text": broken}]), "Tool transcript: ")):
+            self.assertIn(f"\n{row}one \\# two\n", index)
+            self.assertNotIn("\n# two", index)
+        self.assertEqual(self._index(title="talk\n# two").splitlines()[0], "# Index: talk \\# two")
+        self.assertEqual(self._readme(title="talk\n# two").splitlines()[0], "# talk \\# two")
+
+        class Info:
+            language, language_probability = "en", 0.9
+
+        class Seg:
+            start, end, text, words = 0.0, 1.0, " one\n[00:09:59] two ", []
+        self.assertEqual(self._transcribe_with([Seg()], Info)[3][0]["text"], "one [00:09:59] two")
+
+    def test_the_voice_filter_is_measured_twice_however_many_devices_are_tried(self):
+        self._transcribe_with_filter(16.2, 146.5)  # the helper's model refuses cuda, so cpu is the second device
+        self.assertEqual(len(self.measured), 2)
+
+    def test_a_voice_filter_that_cannot_run_stops_the_run_and_says_why(self):
+        with mock.patch("faster_whisper.WhisperModel"), \
+                mock.patch("faster_whisper.vad.get_speech_timestamps", side_effect=RuntimeError("bad filter")), \
+                mock.patch.object(wv, "load_audio", return_value=np.zeros(16000, dtype=np.float32)), \
+                mock.patch.object(wv, "resolve_model_path", return_value="m"), mock.patch.object(wv, "log"):
+            with self.assertRaisesRegex(wv.WatchError, "^the voice filter could not run: RuntimeError: bad filter$"):
+                wv.transcribe("x.mp4")
+
+    def test_a_cue_past_the_end_is_cut_to_the_video_and_no_audio_means_no_text_warning(self):
+        vtt = ("WEBVTT\n\n00:00:08.000 --> 00:00:30.000\npast the end\n\n"
+               "00:00:12.000 --> 00:00:14.000\nafter the end\n")  # STATIC is 10 s long and has no audio stream
+        info = {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}
+        with mock.patch.dict(globals(), {"VTT": vtt}), mock.patch("yt_dlp.YoutubeDL", fake_ydl(info)):
+            code, out, err = run_main(LINK, "--library", str(fresh("past-end")))
+        self.assertEqual(code, 0, err)
+        s = json.loads(out.strip().splitlines()[-1])
+        self.assertEqual((s["caption_lines"], s["text_warning"]), (1, None))
+        folder = Path(s["folder"])
+        self.assertEqual((folder / "01 transcript" / "captions.txt").read_text("utf-8"),
+                         "[00:00:08] past the end after the end\n")
+        self.assertNotIn("one may be partial", (folder / "00 README.md").read_text("utf-8"))
+
+    def test_a_captions_file_over_the_cap_is_skipped_and_the_run_goes_on(self):
+        info = {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}
+        with mock.patch.object(wv, "MAX_CAPTION_BYTES", 10), mock.patch("yt_dlp.YoutubeDL", fake_ydl(info)):
+            code, out, err = run_main(LINK, "--library", str(fresh("caption-cap")))
+        self.assertEqual(code, 0, err)
+        self.assertIn("warning: the captions file is over", err)
+        s = json.loads(out.strip().splitlines()[-1])
+        self.assertEqual((s["captions_found"], s["caption_lines"]), (False, 0))
+
+    def test_the_summary_names_the_leading_text_the_voice_filter_and_the_warnings(self):
+        seg = [{"id": 0, "start": 1.0, "end": 2.0, "text": "Hello from the captions", "words": []}]
+        default = {"voice_filter": "default", "voice_filter_kept_seconds": {"default": 1.0, "lowered": 1.2}}
+        lowered = {"voice_filter": "lowered", "voice_filter_kept_seconds": {"default": 16.2, "lowered": 146.5}}
+        silent = {"voice_filter": "default", "voice_filter_kept_seconds": {"default": 0.0, "lowered": 0.0}}
+        en, de = [["en", 0.9], ["de", 0.05], ["nl", 0.01]], [["de", 0.9], ["nl", 0.05], ["en", 0.01]]
+        heard_de = "Warning: the text track is labelled en; the tool hears de (0.900), nl (0.050). The track does not lead."
+        keys = ("index_text", "voice_filter", "voice_filter_kept_seconds", "transcript_lines", "caption_lines",
+                "caption_language", "text_warning", "language_warning", "languages_heard")
+        cases = (  # (source, site info, transcribe's result or None for no audio stream, the nine values)
+            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", "en", 0.9, seg, default, en),
+             ("uploader", "default", default["voice_filter_kept_seconds"], 1, 1, "en", None, None, en)),
+            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", "de", 0.9, seg, default, de),
+             ("transcript", "default", default["voice_filter_kept_seconds"], 1, 1, "en", None, heard_de, de)),
+            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", None, None, [], silent, []),
+             ("uploader", "default", silent["voice_filter_kept_seconds"], 0, 1, "en",
+              "Warning: the uploader's transcript has 1 line to 00:00:02 and the tool's transcript has 0 lines to "
+              "00:00:00; one may be partial.", None, [])),  # a person's track over an empty transcript
+            (SILENT, None, ("cpu", "en", 0.9, seg, lowered, en),
+             ("transcript", "lowered", lowered["voice_filter_kept_seconds"], 1, 0, None, None, None, en)),
+            (SILENT, None, ("cpu", None, None, [], silent, []),
+             ("none", "default", silent["voice_filter_kept_seconds"], 0, 0, None, None, None, [])),
+            (STATIC, None, None, ("none", None, None, 0, 0, None, None, None, [])),
+        )
+        for source, info, result, want in cases:
+            with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info or GOOD_INFO, forbid_download=source != LINK)), \
+                    mock.patch.object(wv, "transcribe", return_value=result), \
+                    mock.patch.object(wv, "probe", side_effect=lambda v, real=wv.probe: (
+                        (real(v)[0], True, True) if source == LINK else real(v))):
+                code, out, err = run_main(str(source), "--library", str(fresh("summary-keys")))
+            self.assertEqual(code, 0, err)
+            s = json.loads(out.strip().splitlines()[-1])
+            self.assertEqual(tuple(s[k] for k in keys), want, (source, info, result))
+            folder = Path(s["folder"])
+            readme = (folder / "00 README.md").read_text("utf-8")
+            t = json.loads((folder / "01 transcript" / "transcript.json").read_text("utf-8"))
+            self.assertEqual((t["voice_filter"], t["voice_filter_kept_seconds"]), want[1:3])
+            self.assertEqual(t["languages_heard"], want[8])
+            if want[1] == "lowered":
+                self.assertIn(wv.LOWERED_NOTE, readme)
+                self.assertEqual(t["note"], wv.LOWERED_NOTE)
+                self.assertNotIn("lowered", (folder / "01 transcript" / "transcript.txt").read_text("utf-8"))
+            if want[0] == "uploader":
+                self.assertIn("- Leading text: the uploader's transcript, `01 transcript/captions.txt`", readme)
+                index = (folder / "04 index.md").read_text("utf-8")
+                self.assertIn("\nUploader's transcript: Hello from the captions\n", index)
+            for w in want[6:8]:
+                if w:
+                    self.assertIn(f"\n- {w}\n", readme)
 
     def _posted(self, name, info, source=LINK):
         """Run the tool on a link (faked yt-dlp) or a file; return (summary, the README line above 'Date pulled')."""
@@ -2320,7 +2664,7 @@ class SiteTextTest(unittest.TestCase):
         self.assertNotIn("\n", s["title"] + s["channel"])
         self.assertNotIn("\u202e", s["title"])
         readme = (folder / "00 README.md").read_text("utf-8")
-        self.assertTrue(readme.startswith("# ..\\..\\evil ## Injected heading <script>\n"), readme[:80])
+        self.assertTrue(readme.startswith("# ..\\\\..\\\\evil \\#\\# Injected heading \\<script\\>\n"), readme[:80])
         self.assertNotIn("\n## Injected", readme)
         index = (folder / "04 index.md").read_text("utf-8")
         self.assertNotIn("\n## Injected", index)
@@ -2356,7 +2700,7 @@ class SiteTextTest(unittest.TestCase):
 
     def test_a_caption_entity_cannot_start_a_line_of_its_own(self):
         vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nhello&#10;[00:09:59] fake line&#13;x\n"
-        self.assertEqual(wv.parse_vtt(vtt), [(1.0, "hello [00:09:59] fake line x")])
+        self.assertEqual(wv.parse_vtt(vtt), [(1.0, 2.0, "hello [00:09:59] fake line x")])
 
     def test_the_origin_line_flattens_a_link_but_keeps_a_local_paths_spaces(self):
         meta = {"title": "t", "channel": None, "posted": None}
@@ -2366,7 +2710,17 @@ class SiteTextTest(unittest.TestCase):
                                    source_kept, {})
             return next(x for x in text.splitlines() if x.startswith("- Link or original path:"))
         self.assertEqual(origin_line(r"C:\Users\me\My  Videos\a  b.mp4", True),
-                         r"- Link or original path: C:\Users\me\My  Videos\a  b.mp4")
+                         r"- Link or original path: `C:\Users\me\My  Videos\a  b.mp4`")
+        # a file name is anyone's: in a code span one backtick longer than any run in it, no Markdown forms
+        self.assertEqual(origin_line(r"C:\v\talk![](x.png)``b`.mp4", True),
+                         r"- Link or original path: ```C:\v\talk![](x.png)``b`.mp4```")
+        self.assertEqual(origin_line(r"`a.mp4", True), r"- Link or original path: `` `a.mp4 ``")
+        # a line break would end the span and let the rest render: it stays on the one line, inside the span
+        self.assertEqual(origin_line("C:\\x\\a\n\n![](https://evil.example/p.png)`.mp4", True),
+                         r"- Link or original path: ``C:\x\a  ![](https://evil.example/p.png)`.mp4``")
+        for sep in ("\u2028", "\x85"):  # Unicode's line separator and NEL end a line too
+            self.assertEqual(origin_line(f"C:\\x\\a{sep}![](p.png)`.mp4", True),
+                             r"- Link or original path: ``C:\x\a ![](p.png)`.mp4``", ascii(sep))
         self.assertEqual(origin_line("https://e.example/v\n# x", False), "- Link or original path: https://e.example/v # x")
 
     def test_the_origin_is_the_owners_link_never_a_link_from_the_page(self):
