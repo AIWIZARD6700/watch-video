@@ -34,8 +34,14 @@ Work inside the folder from the summary, in this order:
 
    After this decision, tell the user in one line whether words or picture lead, how many stretches you listed under "Stretches read" and about how many kept frames that means opening, and carry on without waiting.
 7. Single frames from `02 frames` whenever a tile shows code, a terminal, a settings page, a diagram, a slide, on-screen text, or a face or figure you need to identify. Tiles are too small to read text from. A frame name is its time: `00h04m12s500.jpg` is 4 minutes 12.5 seconds.
+8. Go over the index and the sheets once more and write three lists under a heading "Events and ties", placed after "Stretches read". Open a frame at full size for each time you name in them.
+   - Events. An event is a run of shots that is one thing, however many times the picture cuts inside it: one launch, one argument, one worked example. For each, its start and end time, what happens in it, and the frames that show it. Every stretch under "Stretches read" sits in exactly one event.
+   - Connections. Two events tied by something they share, on screen or in the words. For each, both times, the shared thing, and its kind: a callback (set up, then answered or paid off), cause and effect (one leads into the next), builds on (a later point only works because of an earlier one), or a returning figure or object. Write a connection when you can name the shared thing at both times. Mark it confirmed when the video makes the tie itself (the same shot, the same words, or it says so) and probable when the tie is your reading.
+   - Easter eggs. An easter egg is a hidden nod to something outside the video that the words and the description leave unexplained: on-screen text, a number, a logo, a costume, a well-known image. For each, its time, what is on screen, and what it points to, marked confirmed, probable or unknown. Look for them on every video, whatever its kind.
 
-Normal pass: all sheets, all dropped-frame sheets, the frames item 6 calls for, plus the single frame for every screen that carries text. Close pass, when the user says to watch closely: every kept frame in `02 frames`.
+   Under a list with no entries write "none found".
+
+Normal pass: all sheets, all dropped-frame sheets, the frames items 6 and 8 call for, plus the single frame for every screen that carries text. Close pass, when the user says to watch closely: every kept frame in `02 frames`.
 
 ### Identify what is on screen
 
@@ -64,7 +70,7 @@ When you translate:
 - The speech model picks the language from the first 30 seconds of speech and writes the whole transcript in it: when the video switches language, say the transcript after the switch may be garbled.
 - A `language_probability` below 0.5 is low confidence: say so, and say whether the transcript reads as sense.
 
-You are done reading when the description and the comments have been read in full, every stretch under "Stretches read" has what was on screen written beside it, you can say the same for each stretch of the index, and every dropped-frame sheet has been opened.
+You are done reading when the description and the comments have been read in full, every stretch under "Stretches read" has what was on screen written beside it, you can say the same for each stretch of the index, every dropped-frame sheet has been opened, and each of the three lists under "Events and ties" holds its entries or "none found".
 
 Images fill your context quickly. Write notes to disk as you go, so a context reset loses nothing.
 
@@ -78,11 +84,11 @@ If the working folder has an `AGENTS.md` that sets out a learning workflow, writ
 - What applies to our work. Specific, with the reason.
 - Built from this video. Empty until something is built because of it.
 
-After "Stretches read", open the notes with what you read and what you did not: which sheets, which single frames, whether the index was read end to end, that the description and the comments were read in full. State what you could not make out, with the time. If index_text is none, say the notes come from the frames alone.
+After "Events and ties", open the notes with what you read and what you did not: which sheets, which single frames, whether the index was read end to end, that the description and the comments were read in full. State what you could not make out, with the time. If index_text is none, say the notes come from the frames alone.
 
 ## 4. Report
 
-Give the user the summary, the three or four things most worth knowing, the cross-check findings, what applies, and what you did not read. Give the video folder path and the notes path. Then offer a brief in one line.
+Give the user the summary, the three or four things most worth knowing, the cross-check findings, what applies, and what you did not read. Name the connections that carry the video and the easter eggs you found. Give the video folder path and the notes path. Then offer a brief in one line.
 
 ## 5. Build a brief
 

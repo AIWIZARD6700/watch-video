@@ -9,7 +9,7 @@ This is the outline of a working setup, written so someone else can rebuild it. 
 
 It was built and is used with Claude Code on Windows 11 with an NVIDIA GPU. Nothing in the design depends on Claude; any coding agent that can run a command and open images can use it.
 
-What this file is not: it is not the code. The script is one Python file of about 1,500 lines with a test file of 147 tests, and a second script of about 450 lines, `make_brief.py`, turns a brief into a PDF or Word file (18 tests, described at the end of Part 1). This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
+What this file is not: it is not the code. The script is one Python file of about 1,500 lines with a test file of 182 tests, and a second script of about 450 lines, `make_brief.py`, turns a brief into a PDF or Word file (18 tests, described at the end of Part 1). This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
 
 ---
 
@@ -102,7 +102,7 @@ The JSON summary printed at the end carries: folder, title, channel, video id, p
 
 ### Tests
 
-147 tests in one file, run with the same Python as the tool. They build small test videos on the fly (a screen where one line changes, a cursor blink, screens shown in the order A, B, A, C, a re-encoded copy of the same picture) and assert exactly which frames are kept. The frame picker was also checked by eye against one real video, stretch by stretch. Run the tests before changing the tool. There is also a `misses` file: when the agent finds something on a dropped sheet that should have been kept, it is logged there as a future test case.
+182 tests in one file, run with the same Python as the tool. They build small test videos on the fly (a screen where one line changes, a cursor blink, screens shown in the order A, B, A, C, a re-encoded copy of the same picture) and assert exactly which frames are kept. The frame picker was also checked by eye against one real video, stretch by stretch. Run the tests before changing the tool. There is also a `misses` file: when the agent finds something on a dropped sheet that should have been kept, it is logged there as a future test case.
 
 ### The brief script
 

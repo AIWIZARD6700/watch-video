@@ -9,20 +9,20 @@ Before writing, ask these together in one message. Skip any the user's request a
 1. What is the brief for: AI or a human to learn from, to teach others, or curiosity?
 2. How should it read: plain working style, the video's own energy, or a voice you name?
 3. Are there more videos on this topic to watch before I build it?
-4. How deep should it go? Give these as examples: an overview (one page, the main points only), a working brief (a length that grows with the video, every claim with its time), or a full treatment (every claim, every example, pictures throughout, a glossary, as long as it takes).
+4. How deep should it go? Give these as examples: an overview (the cover and one page, the main points only), a working brief (a length that grows with the video, every claim with its time), or a full treatment (every event with what happens, what it points at and why it matters; every connection and easter egg; frames beside every point; a glossary; as long as it takes).
 5. PDF or Word?
 
 Format. The brief is a PDF unless the user chooses Word, and both when they ask for both. A Markdown brief only when the user asks for Markdown in so many words; then write `<topic>.md` in place of the page and the PDF or Word file, run no script, and keep every rule below.
 
-Purpose picks the structure below. Voice is the user's choice alone: it follows their answer, whatever the purpose and whatever the video feels like. Start the tool on the first video while the questions are open, and wait for the answers before writing.
+Purpose picks the structure below. Voice is the user's choice alone: it follows their answer, whatever the purpose and whatever the video feels like. The video's own energy covers the page as well as the words: its colours, its pace and its register (section 3, Look). Start the tool on the first video while the questions are open, and wait for the answers before writing.
 
 Length. Depth and the length of the videos set it together; several videos count as their total length.
 
-- Overview: one page, whatever the length.
+- Overview: one page after the cover, whatever the length.
 - Working brief: for learning, about one page for each 30 minutes watched; for teaching, about one and a half; for an explainer, as long as the references need. Never under one page.
 - Full treatment: as long as it takes.
 
-Pictures and tables count toward the length. The rate is where to aim, never a quota: a thin video gets a shorter brief. Ask before passing ten pages.
+Pictures and tables count toward the length; the cover does not. Never cut an entry below its "why" to meet the rate. The rate is where to aim, never a quota: a thin video gets a shorter brief. Ask before passing ten pages.
 
 ## 2. Watch every video first
 
@@ -41,12 +41,34 @@ Folder: where the user says. Otherwise `briefs\YYYY-MM-DD - <topic>` in the fold
 Write the brief once, in the user's language (SKILL.md, the video's language), as one HTML page:
 
 - The `<head>` opens with `<meta charset="utf-8">`, then exactly `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'">`. Styling sits in one `<style>` block with no `url(`, `@import`, `image-set`, backslash or `<`.
-- The body holds headings, paragraphs, lists, tables, bold, italic, links, and pictures as `<figure><img src="pictures/V1 00h08m25s500.jpg"><figcaption>V1 08:25</figcaption></figure>`, small, each captioned with its video and time. These are what the Word file carries; anything else reaches it as plain text.
+- The body holds headings, paragraphs, lists, tables, bold, italic, links, and pictures as `<figure><img src="pictures/V1 00h08m25s500.jpg"><figcaption>V1 08:25</figcaption></figure>`, each captioned with its time (and its video, when the brief draws on more than one), sized as Look says. These are what the Word file carries; anything else reaches it as plain text.
 - A right-to-left paragraph carries `dir="rtl"`.
 
-Then make the file with the command in SKILL.md step 5, `--pdf` or `--docx`. The script refuses a page that breaks these rules and says which rule; fix the page and run it again. When it says Edge is missing, tell the user and offer Word.
+Then make the file with the command in SKILL.md step 5, `--pdf` or `--docx`. A page for Word has no margin table (Look), no picture inside a table, and no time links: Word leaves out every picture inside a table and prints a link's address after its text. When the user wants both, make the Word file first, then add them and make the PDF. The script refuses a page that breaks these rules and says which rule; fix the page and run it again. When it says Edge is missing, tell the user and offer Word.
+
+### Look
+
+Cover. Every brief opens on one frame from the video, full width across the top of the first page, chosen because it says at a glance what the video is. The title sits at its lower edge, then a pitch of two or three sentences, then the short version. The frame is an ordinary picture; a colour fade under the title joins it to the page.
+
+Colours. A plain working style or a named voice is dark text on a white page. The video's own energy takes its page colour, heading colours and label colours from the video: reduce two or three frames that look different from each other to their most common colours and use those values, and record the frames in `sources.md`. Body text keeps a contrast of at least 4.5 to 1 against the page.
+
+A coloured page in a PDF. The PDF engine leaves the page margin white. Set `@page { size: Letter; margin: 0; }`, put the background on both `html` and `body`, add `print-color-adjust: exact`, and place everything after the cover in one table whose `thead` and `tfoot` each hold one empty row as tall as the margin you want; those rows repeat on every page.
+
+Pace and register. In the video's own energy, the writing moves as the video moves: a fast-cut video gets short paragraphs and rows of frames, a slow one gets longer passages; headings speak in the video's register.
+
+A report in prose. Each event is an entry: a heading, a line saying how sure it is, then paragraphs. Lay facts out as a table only where the reader compares the same facts across several items, such as a timeline or a cue list.
+
+Frames beside the point. An entry's frames sit beside its text or directly above it. A claim about two moments shows a frame of each, side by side. Size follows weight: the events that carry the video get the full width, several frames and the longest write-up; a passing one gets a compact entry.
+
+Every mark earns its place. Each thing on the page carries information; the only decoration is the video's frames, the colours Colours takes from it, and the cover's fade. Labels, opinions and notes are plain text set apart by a bold word, a heading or a thin rule across the page. No box or card around anything, and no coloured bar, stripe or line down the side of anything. Wide-spaced capitals are for section lines alone. Text is larger than 10 px.
+
+Full pages. Only the cover forces a new page. After making the file, look at every page: fix a white band, a broken picture, an entry out of its order, or a page other than the cover or the last that ends more than a quarter empty.
 
 ### Structure by purpose
+
+In a working brief or a full treatment, the walk-through goes event by event (SKILL.md, "Events and ties"), in time order (a teaching brief: in teaching order, its item 2). Each entry says what happens (what is on screen, its times, how many cuts), what it points at or claims, and why it matters: why the joke lands, why the method works, what would go wrong without it. An entry with no "why" is unfinished.
+
+A working brief or a full treatment then carries two sections before Sources. Connections: each tie from the notes, with both times, the shared thing and its kind; in a learning or teaching brief the "builds on" ties come first, as what rests on what. Easter eggs: each one with its frame. A section with nothing in it says "none found" in one line. In every brief, an overview included, the short version on the cover names the two or three connections that carry the video.
 
 **Learning** (for an AI or a person to learn from)
 
@@ -67,10 +89,10 @@ Then make the file with the command in SKILL.md step 5, `--pdf` or `--docx`. The
 
 **Explainer** (curiosity)
 
-1. The short version: plot or point in plain words.
+1. The short version, on the cover: plot or point in plain words.
 2. What a newcomer needs to know first.
 3. A timeline of the video.
-4. The walk-through, section by section, with pictures: what is on screen, then what it refers to.
+4. The walk-through, event by event, with pictures: what is on screen, then what it refers to.
 5. Who is who.
 6. How it was made, when the video or its maker says.
 7. What it means, in its own section.
@@ -78,17 +100,17 @@ Then make the file with the command in SKILL.md step 5, `--pdf` or `--docx`. The
 
 ### Rules every brief follows
 
-- **Cite each claim** with its video and time: (V1 03:12). A point two videos make cites both.
+- **Cite each claim with its time, and link the time.** (03:12), or (V1 03:12) when the brief draws on more than one video. In a PDF every time is a link that opens the video at that second when the site has such a link; for YouTube, `https://youtu.be/<video_id>?t=<seconds>`. On a site with no time link, for a local recording, and in a Word file, the time is plain text. A point two videos make cites both.
 - **Where videos disagree, set both out** with their times and say they disagree. Each creator's claim stays in that creator's name.
-- **Label each identification** confirmed, probable or unknown, as SKILL.md defines them.
+- **Show how sure each entry is**, in one plain line under its heading, each word followed by what it covers: "Verified the sale of 2018. Not checked which rocket is drawn." Verified: for what is on screen, you opened the frame at full size; for an identification or a connection, SKILL.md's confirmed; for a fact about the world, an outside source the sentence names. Probable and Unknown: as SKILL.md defines them. Not checked: stated from general knowledge with no check. Explain the four words once, near the top.
 - **Paraphrase songs and long speech.** Quote a short phrase at most, with its time.
-- **Interpretation has its own section** and is marked as this brief's reading. On a contested matter give the other side. Taking a video's energy is a matter of voice; its opinions stay attributed to it.
-- **End on Sources, then "Still unknown".** Sources lists each video's title, channel, language, link, posted date and length, then every outside source; local paths and the user's answers stay in `sources.md`. "Still unknown" closes the brief and covers the whole set of videos: what could not be identified, confirmed, opened or translated with confidence.
+- **Opinion is labelled Insight** and says what it rests on: a time, a frame or a named source. It may stand wherever it helps. An Insight with nothing to rest on is cut. On a contested matter give the other side. Taking a video's energy is a matter of voice and look; its opinions stay attributed to it.
+- **End on Sources, then "Still unknown".** Sources lists each video's title, channel, language, link, posted date and length, then every outside source; local paths and the user's answers stay in `sources.md`. "Still unknown" closes the brief and covers the whole set of videos: what could not be identified, confirmed, opened or translated with confidence. A source is named in the sentence that uses it, by who and when ("reported by CNBC, 1 February 2018"), and listed in Sources with its address. The reader never sees a source code or number.
 - **Say what was translated.** When a video's language is not the brief's, the opening lines name the language the video speaks and say the translation is the writer's.
 - **Describe the viewing truthfully**: a sample at the stated rate, plus the dropped-frame sheets.
-- **Layout is plain at the edges.** Tell items apart with headings, labels, full dates and rules across the page. Boxes, cards, quotes and list items keep an even border or none; no coloured bar or stripe down a side. Text is larger than 10 px.
+- **Hand over the file, never the working page.** The page's pictures may not load in a preview; the PDF or Word file is the brief.
 
-The brief is done when every claim carries a citation, every video in Sources is cited at least once, Sources and "Still unknown" close it, and the file the user chose exists: the path the script printed, or the `.md` file.
+The brief is done when every claim carries a citation with its time linked where the site allows, every entry says how sure it is and why it matters, every claim about two moments shows both frames, in a working brief or a full treatment Connections and Easter eggs each hold their entries or "none found", every video in Sources is cited at least once, Sources and "Still unknown" close it, the file the user chose exists (the path the script printed, or the `.md` file), and you have looked at every page of it.
 
 ## 4. Report
 

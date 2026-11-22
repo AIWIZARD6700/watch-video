@@ -25,7 +25,7 @@ Everything runs on your own machine. A downloaded video file is deleted when the
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
 | `make_brief.py` | Turns the agent's brief page into the file a reader gets: a PDF (printed by Microsoft Edge) or a Word document. |
-| `tests\` | 147 tests for the tool, run against five small generated test videos that ship with them, and 7 for `make_brief.py`. |
+| `tests\` | 182 tests for the tool, run against five small generated test videos that ship with them, and 18 for `make_brief.py`. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
@@ -87,7 +87,7 @@ A ZIP is a snapshot. To get a later fix, download it again, unzip over the same 
 
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. Running setup again is safe.
 
-A passing test run of the tool ends with `Ran 147 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped. The brief script's run ends with `Ran 18 tests` and `OK` (its four tests that run Microsoft Edge are skipped, and say why, on a machine without it).
+A passing test run of the tool ends with `Ran 182 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped. The brief script's run ends with `Ran 18 tests` and `OK` (its four tests that run Microsoft Edge are skipped, and say why, on a machine without it).
 
 ## Use
 
