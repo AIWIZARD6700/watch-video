@@ -12,6 +12,7 @@ Classes:
 
 Library for runs: _scratch-library\\_test\\<name>; each test folder is recreated fresh and left in place afterwards.
 """
+import argparse
 import contextlib
 import hashlib
 import io
@@ -26,6 +27,7 @@ import tempfile
 import time
 import unittest
 from datetime import date, datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 from unittest import mock
 
@@ -3173,8 +3175,8 @@ class EveryFrameTest(unittest.TestCase):
                 mock.patch.object(wv, "transcribe", side_effect=AssertionError("transcription was reached")):
             code, out, err = run_main(str(SILENT), "--library", str(lib), "--every-frame")
         self.assertEqual(code, 1, err)
-        self.assertRegex(err, r"error: every frame would need about .* and the library drive has 10\.0 GB free; at "
-                              r"least 10\.0 GB must stay free, so the every-frame run was not started")
+        self.assertRegex(err, r"error: the capture would need about .* and the library drive has 10\.0 GB free; at "
+                              r"least 10\.0 GB must stay free, so the capture was not started")
         self.assertEqual(list(lib.iterdir()), [])
 
     def test_the_running_floor_stops_ffmpeg_and_keeps_the_earlier_folders(self):
@@ -3196,7 +3198,7 @@ class EveryFrameTest(unittest.TestCase):
         with mock.patch.object(wv, "free_bytes", free), mock.patch.object(wv.subprocess, "Popen", spy):
             code, out, err = run_main(str(video), "--library", str(lib), "--every-frame")
         self.assertEqual(code, 1, err)
-        self.assertIn("error: the every-frame run was stopped: the library drive fell to", err)
+        self.assertIn("error: the capture was stopped: the library drive fell to", err)
         ff = [p for p in procs if "passthrough" in p.args]
         self.assertEqual(len(ff), 1)
         self.assertIsNotNone(ff[0].poll(), "ffmpeg has ended")
@@ -3286,7 +3288,7 @@ class EveryFrameTest(unittest.TestCase):
                     im.save(raw / f"f_{i:09d}.jpg", quality=95)
                     frames.append((i / 30, raw / f"f_{i:09d}.jpg"))
                 with mock.patch.object(wv, "free_bytes", return_value=wv.EVERY_STOP_FREE - 1), \
-                        self.assertRaisesRegex(wv.WatchError, "the every-frame run was stopped"):
+                        self.assertRaisesRegex(wv.WatchError, "the capture was stopped"):
                     wv.set_aside_identical(frames, kept, sheets)
                 self.assertEqual(list(sheets.rglob("*.jpg")), [], "no sheet is drawn below the floor")
 
@@ -3350,8 +3352,477 @@ class EveryFrameTest(unittest.TestCase):
                 mock.patch.object(wv, "transcribe", side_effect=AssertionError("transcription was reached")):
             code, out, err = run_main(str(SILENT), "--library", str(lib), "--every-frame")
         self.assertEqual(code, 1, err)
-        self.assertIn("so the every-frame run was not started", err)
+        self.assertIn("so the capture was not started", err)
         self.assertEqual(list(lib.iterdir()), [])
+
+
+# ---------- StretchTimesTest and StretchTest: --stretch START END --rate R ----------
+
+def capture(video, *cut):
+    """every_frame_frames on video, whole or cut (start, end, rate): each frame as (seconds, SHA-256 of its file)."""
+    capture.n = getattr(capture, "n", 0) + 1
+    stage = fresh(f"stretch-cap-{capture.n}")
+    frames = wv.every_frame_frames(video, stage, *cut)
+    with contextlib.closing(frames):
+        return [(round(t, 6), sha(p)) for t, p in frames]
+
+
+def exact(x):
+    """A time as an exact fraction of its decimal (showinfo's six decimals, or a bound's three), never a float sum."""
+    return Fraction(str(x))
+
+
+def in_range(whole, start, end):
+    """The brief's rule in exact arithmetic: the whole capture's frames with start <= t < end (end None: no bound)."""
+    return [x for x in whole if exact(start) <= exact(x[0]) and (end is None or exact(x[0]) < exact(end))]
+
+
+def first_in_each_slot(whole, start, end, rate):
+    """The brief's rule, from the whole capture, in exact arithmetic: the first source frame of each slot
+    [start + k/rate, start + (k+1)/rate)."""
+    slots, out = set(), []
+    for t, h in in_range(whole, start, end):
+        k = math.floor((exact(t) - exact(start)) * exact(rate))
+        if k not in slots:
+            slots.add(k)
+            out.append((t, h))
+    return out
+
+
+class StretchTimesTest(unittest.TestCase):
+    """The cut and the rate on generated files whose every frame differs: each stretch is compared, frame time and
+    file bytes, with a whole-video capture of the same file."""
+
+    @classmethod
+    def setUpClass(cls):
+        d = fresh("stretch-times-videos")
+        files = {"keyframes": lavfi_video(d / "g60.mp4", "testsrc2=s=320x180:r=30:d=12", "-g", "60"),
+                 "gap": lavfi_video(d / "gap.mp4", "testsrc2=s=320x180:r=30:d=6,select='not(between(t\\,2\\,3.5))'",
+                                    "-fps_mode", "vfr"),  # no frame from 2 to 3.5 s
+                 "ts offset": lavfi_video(d / "off.ts", "testsrc2=s=320x180:r=30:d=6", "-output_ts_offset", "10000"),
+                 "25 fps": lavfi_video(d / "g25.mp4", "testsrc2=s=320x180:r=25:d=12")}  # its time base is 1/12800
+        files["avi"] = d / "a.avi"
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "testsrc2=s=320x180:r=25:d=12", "-an", "-c:v", "mpeg4", "-q:v", "3", str(files["avi"])], check=True)
+        cls.files, cls.whole = files, {k: capture(v) for k, v in files.items()}
+
+    def test_every_file_tells_its_frames_apart(self):
+        for k, whole in self.whole.items():
+            self.assertEqual(len({h for _, h in whole}), len(whole), k)
+            self.assertEqual(sorted(whole), whole, k)
+        self.assertFalse(any(2 <= t <= 3.5 for t, _ in self.whole["gap"]), "the gap file has its gap")
+
+    # (file, start, end): between key frames, from 0, to the word end, a variable rate with a gap, an AVI, an mpegts
+    CUTS = [("keyframes", 5.02, 8.0), ("keyframes", 0.0, 3.0), ("keyframes", 9.5, None), ("gap", 1.01, 4.5),
+            ("avi", 1.01, 4.0), ("ts offset", 1.01, 4.0)]
+
+    def test_at_every_frame_the_stretch_is_exactly_the_whole_captures_frames_in_range(self):
+        for k, start, end in self.CUTS:
+            with self.subTest(k, start=start, end=end):
+                whole = self.whole[k]
+                want = in_range(whole, start, end)
+                self.assertGreater(len(want), 20)
+                self.assertEqual(capture(self.files[k], start, end, None), want)
+                if end is None:
+                    self.assertEqual(want[-1], whole[-1], "the whole capture's last frame is in the stretch")
+
+    def test_at_a_rate_each_slot_gives_its_first_source_frame(self):
+        for k, start, end in self.CUTS:
+            for rate in (2.0, 1000.0):  # 1000 is above every file's rate
+                with self.subTest(k, start=start, end=end, rate=rate):
+                    whole = self.whole[k]
+                    if rate == 2.0:  # no source frame sits just off a slot's edge, where the rule would be a coin toss
+                        self.assertFalse([t for t, _ in whole
+                                          if 1e-9 < abs((t - start) * rate - round((t - start) * rate)) < 1e-3])
+                    got = capture(self.files[k], start, end, rate)
+                    self.assertEqual(got, first_in_each_slot(whole, start, end, rate))
+                    self.assertTrue(all(t >= start for t, _ in got))
+                    if rate == 1000.0:
+                        self.assertEqual(got, in_range(whole, start, end),
+                                         "a rate above the source's yields each source frame once")
+
+    def test_at_a_rate_a_gap_yields_nothing_for_its_empty_slots(self):
+        got = capture(self.files["gap"], 1.01, 4.5, 2.0)
+        self.assertEqual([math.floor((t - 1.01) * 2) for t, _ in got], [0, 1, 5, 6], "slots 2 to 4 lie in the gap")
+        self.assertEqual(len({h for _, h in got}), 4, "no frame is copied into an empty slot")
+
+    def test_a_start_on_a_frames_own_time_takes_that_frame_once(self):
+        # 5.1 is frame 153 of the 30 fps MP4, whose slots at 2 fps also end on frames (5.6, 6.1); 1.04 is frame 26 of the AVI
+        for k, start in (("keyframes", 5.1), ("avi", 1.04)):
+            self.assertIn(start, [t for t, _ in self.whole[k]], "the start is a frame's own time")
+            for rate in (None, 2.0):
+                with self.subTest(k, rate=rate):
+                    got = capture(self.files[k], start, start + 2, rate)
+                    self.assertEqual(got[0][0], start)
+                    self.assertEqual([t for t, _ in got].count(start), 1)
+                    whole = self.whole[k]
+                    want = (first_in_each_slot(whole, start, start + 2, rate) if rate
+                            else in_range(whole, start, start + 2))
+                    self.assertEqual(got, want)
+
+    # (start, end, rate) whose edges sit on frames: where ffmpeg's t, pts times one tick, lands a unit under the decimal
+    EDGES = [(3.7, 3.8, None), (7.0, 7.4, None), (1.0, 2.0, 5.0)]
+
+    def test_a_frame_on_start_end_or_a_slot_edge_falls_on_the_right_side(self):
+        for k in ("keyframes", "avi", "25 fps"):
+            for start, end, rate in self.EDGES:
+                with self.subTest(k, start=start, end=end, rate=rate):
+                    whole = self.whole[k]
+                    want = first_in_each_slot(whole, start, end, rate) if rate else in_range(whole, start, end)
+                    self.assertTrue(want)
+                    self.assertEqual(capture(self.files[k], start, end, rate), want)
+        times = {(s, e, r): [t for t, _ in capture(self.files["keyframes"], s, e, r)] for s, e, r in self.EDGES}
+        self.assertEqual(times[(3.7, 3.8, None)], [3.7, 3.733333, 3.766667], "the frame on START is in")
+        self.assertEqual(times[(7.0, 7.4, None)][-1], 7.366667, "the frame on END is out")
+        self.assertEqual(times[(1.0, 2.0, 5.0)], [1.0, 1.2, 1.4, 1.6, 1.8], "each slot gives its first frame")
+
+    def test_the_decode_ends_soon_after_the_end_and_only_the_select_decides(self):
+        stage = fresh("stretch-chain")
+        procs, real = [], subprocess.Popen
+
+        def spy(*a, **k):
+            procs.append(real(*a, **k))
+            return procs[-1]
+        with mock.patch.object(wv.subprocess, "Popen", spy):
+            with contextlib.closing(wv.every_frame_frames(self.files["avi"], stage, 1.01, 4.01, 2.0)) as frames:
+                list(frames)
+        chain = procs[0].args[procs[0].args.index("-vf") + 1]
+        self.assertTrue(chain.startswith("trim=end=6.010,select='gte(t\\,1.009999)*lt(t\\,4.009999)*(isnan(prev_selected_t)+"
+                                         "gt(floor((t-1.009999)*2.000)\\,floor((prev_selected_t-1.009999)*2.000)))',"), chain)
+        self.assertNotIn("-ss", procs[0].args)
+
+
+class StretchTest(unittest.TestCase):
+    """The stretch run through the real command line and in process: the option's checks, the folder it writes and
+    leaves, a link, the longest path, the two disk guards and a failed publish."""
+
+    @classmethod
+    def setUpClass(cls):
+        build_fixtures()
+        cls.video = lavfi_video(fresh("stretch-cli-video") / "clip.mp4", "testsrc2=s=320x180:r=30:d=12", "-g", "60")
+        cls.lib = fresh("stretch-cli")
+        cls.normal_p, normal = run_tool(cls.video, cls.lib)
+        cls.folder = Path(normal["folder"])
+        cls.before = tree_snapshot(cls.folder)
+        cls.a_p, cls.a = run_tool(cls.video, cls.lib, "--stretch", "5.02", "8", "--rate", "2")
+        cls.a_name = cls.a["stretch"]["folder"]
+        cls.after_a = tree_snapshot(cls.folder)
+        cls.a_json = json.loads((cls.folder / cls.a_name / "stretch.json").read_text("utf-8"))
+        (cls.folder / cls.a_name / "marker.txt").write_text("the first copy", encoding="utf-8")
+        cls.again_p, cls.again = run_tool(cls.video, cls.lib, "--stretch", "0:05.02", "0:00:08", "--rate", "2.0")
+        cls.a_snap = tree_snapshot(cls.folder / cls.a_name)
+        cls.b_p, cls.b = run_tool(cls.video, cls.lib, "--stretch", "9.5", "end", "--rate", "every")
+        cls.a_after_b = tree_snapshot(cls.folder / cls.a_name)
+        (cls.folder / "05 notes.md").unlink()
+        cls.c_p, cls.c = run_tool(cls.video, cls.lib, "--stretch", "0", "1", "--rate", "1000")
+        cls.notes_after_c = (cls.folder / "05 notes.md").exists()
+        for hand in ("09 one second frames from 01h00m", "10 one second sheets from 01h00m"):  # made by hand
+            (cls.folder / hand).mkdir()
+            (cls.folder / hand / "stretch.json").write_text("{}", encoding="utf-8")
+        cls.hand_before = tree_snapshot(cls.folder)
+        cls.later_p, _ = run_tool(cls.video, cls.lib)
+        cls.later_readme = (cls.folder / "00 README.md").read_text("utf-8")
+        cls.hand_after = tree_snapshot(cls.folder)
+
+    def stretch(self, lib, *flags, video=None):
+        return run_main(str(video or self.video), "--library", str(lib), "--stretch", *flags)
+
+    def test_the_stretch_run_writes_its_folder_and_nothing_else(self):
+        for p in (self.normal_p, self.a_p, self.again_p, self.b_p, self.c_p, self.later_p):
+            self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(set(self.a), {"folder", "title", "video_id", "duration_seconds", "stretch"})
+        s = self.a["stretch"]
+        self.assertEqual(s["folder"], "09 stretch 00h00m05s020 to 00h00m08s000 at 2 fps")
+        self.assertEqual((s["start"], s["end"], s["rate"]), (5.02, 8.0, 2.0))
+        self.assertEqual(s["kept"] + s["set_aside"], s["frames_captured"])
+        self.assertEqual(s["frames_captured"], 6)
+        out = self.folder / self.a_name
+        names = sorted(p.name for p in (out / "frames").glob("*.jpg"))
+        self.assertEqual([seconds_from_name(n) for n in names], [5.033, 5.533, 6.033, 6.533, 7.033, 7.533])
+        data = self.a_json  # read before the same stretch was run again
+        self.assertEqual(data["asked"], {"start": "5.02", "end": "8", "rate": "2"})
+        self.assertEqual(data["used"], {"start": 5.02, "end": 8.0, "rate": 2.0})
+        self.assertEqual((data["frame_rate"], data["frames_captured"], data["kept"]), (30.0, 6, s["kept"]))
+        self.assertEqual(s["sheets"], len(list((out / "sheets").glob("*.jpg"))))
+        self.assertGreaterEqual(s["sheets"], 1)
+        self.assertTrue((out / "sheets" / wv.SET_ASIDE_DIR).is_dir())
+        self.assertIn("capturing the stretch: about 6 frames expected", self.a_p.stderr)
+        rest = {k: v for k, v in self.after_a.items() if not k.startswith(self.a_name)}
+        self.assertEqual(rest, self.before, "every other output, the README and the source included, is as it was")
+        self.assertIn(str(Path("source") / self.video.name), rest)
+        self.assertEqual(sorted(p.name for p in self.lib.iterdir()), [self.folder.name], "no stage is left")
+        self.assertTrue(all(len(str(p)) < 260 for p in self.folder.rglob("*")))
+
+    def test_one_stretch_spelled_two_ways_replaces_its_own_folder(self):
+        self.assertEqual(self.again["stretch"]["folder"], self.a_name)
+        self.assertNotIn("marker.txt", self.a_snap, "the same stretch again replaces its folder")
+        self.assertEqual(json.loads((self.folder / self.a_name / "stretch.json").read_text("utf-8"))["asked"],
+                         {"start": "0:05.02", "end": "0:00:08", "rate": "2.0"})
+        ns = argparse.Namespace
+        for one, other in ((("3600", "end", "1"), ("1:00:00", "end", "1.0")), (("90.5", "100", "every"), ("1:30.5", "0:01:40", "every"))):
+            self.assertEqual(wv.parse_stretch(ns(stretch=one[:2], rate=one[2], every_frame=False))["name"],
+                             wv.parse_stretch(ns(stretch=other[:2], rate=other[2], every_frame=False))["name"])
+        self.assertEqual(wv.parse_stretch(ns(stretch=("3600", "end"), rate="1", every_frame=False))["name"],
+                         "09 stretch 01h00m00s000 to end at 1 fps")
+
+    def test_a_second_stretch_leaves_the_first_and_the_word_end_takes_the_last_frame(self):
+        self.assertEqual(self.a_after_b, self.a_snap, "a different stretch leaves the first as it was")
+        s = self.b["stretch"]
+        self.assertEqual(s["folder"], "09 stretch 00h00m09s500 to end at every frame")
+        self.assertEqual((s["rate"], s["end"]), ("every", 11.967), "the end used is the last frame's time")
+        self.assertEqual(s["frames_captured"], 75)
+        self.assertEqual(s["kept"] + s["set_aside"], 75)
+
+    def test_a_removed_notes_file_stays_removed(self):
+        self.assertFalse(self.notes_after_c)
+
+    def test_a_later_normal_run_names_the_stretch_folders_and_not_the_hand_made_ones(self):
+        line = next(x for x in self.later_readme.splitlines() if x.startswith("- Stretches:"))
+        for name in (self.a_name, self.b["stretch"]["folder"], self.c["stretch"]["folder"]):
+            self.assertIn(f"`{name}/`", line)
+        self.assertNotIn("one second", self.later_readme)
+        for k, v in self.hand_before.items():
+            if k.startswith(("09 one second", "10 one second", "09 stretch")):
+                self.assertEqual(self.hand_after.get(k), v, k)
+
+    def test_each_refusal_of_the_option_is_one_line_before_anything_is_done(self):
+        lib = fresh("stretch-refused")
+        cases = [(("--stretch", "1", "2"), "needs --rate R"), (("--rate", "2"), "needs --rate R"),
+                 (("--stretch", "1", "2", "--rate", "2", "--every-frame"), "cannot be used together"),
+                 (("--stretch", "8", "8", "--rate", "2"), "starts at or after its end"),
+                 (("--stretch", "9", "8", "--rate", "2"), "starts at or after its end"),
+                 (("--stretch", "1", "end", "--rate", "0"), "the rate is frames a second"),
+                 (("--stretch", "1", "end", "--rate", "1001"), "the rate is frames a second"),
+                 (("--stretch", "1", "end", "--rate", "1.2345"), "the rate is frames a second"),
+                 (("--stretch", "1", "end", "--rate", "nan"), "the rate is frames a second")]
+        cases += [(("--stretch", bad, "8", "--rate", "2"), "a stretch is given as two times")
+                  for bad in ("nan", "inf", "-5", "1e3", "1:60", "1:2:3:4", "60:00", "1.2345", "end")]
+        cases += [(("--stretch", "1", bad, "--rate", "2"), "a stretch is given as two times") for bad in ("inf", "1:2:3:4")]
+        with mock.patch("yt_dlp.YoutubeDL", side_effect=AssertionError("the network layer was reached")), \
+                mock.patch.object(wv, "probe", side_effect=AssertionError("the video was read")):
+            for flags, line in cases:
+                with self.subTest(flags):
+                    code, out, err = run_main(str(self.video), "--library", str(lib), *flags)
+                    self.assertEqual(code, 1, err)
+                    self.assertEqual(len(err.strip().splitlines()), 1, err)
+                    self.assertTrue(err.startswith("error: ") and line in err, err)
+                    self.assertEqual(out, "")
+        self.assertEqual(list(lib.iterdir()), [])
+
+    def test_the_three_time_forms_and_the_word_end_are_accepted(self):
+        ns = argparse.Namespace
+        for start, end, want in (("90.5", "end", (90.5, None)), ("1:30", "1:31.25", (90.0, 91.25)),
+                                 ("1:01:30.007", "2:00:00", (3690.007, 7200.0)), ("0", "0.001", (0.0, 0.001))):
+            s = wv.parse_stretch(ns(stretch=(start, end), rate="every", every_frame=False))
+            self.assertEqual((s["start"], s["end"], s["rate"]), (*want, None))
+        # through the command line, in setUpClass: seconds (5.02 8), M:SS and H:MM:SS (0:05.02 0:00:08), end (9.5 end)
+        self.assertEqual([p.returncode for p in (self.a_p, self.again_p, self.b_p)], [0, 0, 0])
+
+    def test_a_start_past_the_videos_end_is_refused_once_the_length_is_known(self):
+        code, out, err = self.stretch(self.lib, "12.5", "end", "--rate", "every")
+        self.assertEqual(code, 1, err)
+        self.assertIn("error: the stretch starts at 00:00:12.500, at or past the video's end at 00:00:12.000", err)
+        self.assertEqual(sorted(p.name for p in self.lib.iterdir()), [self.folder.name])
+
+    def test_with_no_earlier_folder_a_local_file_is_refused_and_leaves_nothing(self):
+        lib = fresh("stretch-no-folder")
+        with mock.patch.object(wv, "probe", side_effect=AssertionError("the video was read")):
+            code, out, err = self.stretch(lib, "1", "2", "--rate", "2")
+        self.assertEqual(code, 1, err)
+        self.assertIn("error: this video has no folder in the library yet; run the normal pass first", err)
+        self.assertEqual(list(lib.iterdir()), [])
+
+    def test_with_no_earlier_folder_a_link_is_refused_and_downloads_no_video(self):
+        site = Site("127.0.0.1", {"/v.mp4": mp4_route()})
+        self.addCleanup(site.close)
+        lib = fresh("stretch-no-folder-link")
+        before = temp_leftovers()
+        with permitted(), mock.patch.object(yt_dlp.YoutubeDL, "download", side_effect=AssertionError("downloaded")):
+            code, out, err = run_main(f"{site.base}/v.mp4", "--library", str(lib), "--stretch", "1", "2", "--rate", "2")
+        self.assertEqual(code, 1, err)
+        self.assertEqual(err.strip().splitlines()[-1], "error: this video has no folder in the library yet; run the "
+                                                       "normal pass first (the same command without --stretch and --rate)")
+        self.assertEqual(list(lib.iterdir()), [])
+        self.assertEqual(temp_leftovers() - before, set())
+
+    def test_a_stretch_run_on_a_link_fetches_no_captions_and_no_comments(self):
+        lib = fresh("stretch-link")
+        info = {**GOOD_INFO, "subtitles": {"en": [{}]}}
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, comments=[])):
+            code, out, err = run_main(LINK, "--library", str(lib))
+        self.assertEqual(code, 0, err)
+        calls = []
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, calls=calls, comments=[])):
+            code, out, err = run_main(LINK, "--library", str(lib), "--stretch", "1.01", "3", "--rate", "2")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([kind for kind, _, _ in calls], ["extract", "download"])
+        self.assertFalse(any(o.get("skip_download") or o.get("getcomments") for _, _, o in calls))
+        self.assertEqual(json.loads(out.strip().splitlines()[-1])["stretch"]["frames_captured"], 4)
+
+    def test_the_longest_path_is_refused_before_the_download(self):
+        lib = fresh("stretch-long-path")
+        info = {**GOOD_INFO, "channel": "C" * 40, "title": "T" * 80}  # the folder name at its longest
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info)):
+            code, out, err = run_main(LINK, "--library", str(lib))
+        self.assertEqual(code, 0, err)
+        folder = Path(json.loads(out.strip().splitlines()[-1])["folder"])
+        before = tree_snapshot(folder)
+        calls = []
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, calls=calls, forbid_download=True)):
+            code, out, err = run_main(LINK, "--library", str(lib), "--stretch", "1", "2", "--rate", "2")
+        self.assertEqual(code, 1, err)
+        longest = len(str(folder / "09 stretch 00h00m01s000 to 00h00m02s000 at 2 fps" / "sheets" / "set aside")) + 20
+        self.assertGreater(longest, 259)
+        self.assertIn(f"error: the stretch's longest path would be {longest} characters, more than the 259", err)
+        self.assertEqual([kind for kind, _, _ in calls], ["extract"])
+        self.assertEqual(tree_snapshot(folder), before)
+        self.assertEqual([p.name for p in lib.iterdir()], [folder.name])
+
+    def test_the_path_check_counts_the_backup_of_an_earlier_copy(self):
+        lib = fresh("stretch-backup-path")
+        name = "09 stretch 00h00m01s000 to 00h00m02s000 at 2 fps"
+        head = len(str(lib / f"{date.today().isoformat()} Chan - ")) + len(" [abcDEF12345]")
+        tail = len(str(Path(name) / "sheets" / wv.SET_ASIDE_DIR)) + 1 + 20  # a separator and the tile name
+        n = 259 - 10 - head - tail  # a title that leaves the longest path 249 characters with no backup
+        self.assertTrue(1 <= n <= 80, n)
+        info = {**GOOD_INFO, "title": "T" * n}
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info)):
+            code, out, err = run_main(LINK, "--library", str(lib))
+            self.assertEqual(code, 0, err)
+            code, out, err = run_main(LINK, "--library", str(lib), "--stretch", "1", "2", "--rate", "2")
+        self.assertEqual(code, 0, err)  # the first copy: 249 characters, under the limit
+        folder = Path(json.loads(out.strip().splitlines()[-1])["folder"])
+        self.assertEqual(len(str(folder / name / "sheets" / wv.SET_ASIDE_DIR)) + 20, 249)
+        before = tree_snapshot(folder)
+        calls = []
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, calls=calls, forbid_download=True)):
+            code, out, err = run_main(LINK, "--library", str(lib), "--stretch", "1", "2", "--rate", "2")
+        self.assertEqual(code, 1, err)  # again: the earlier copy would move into publish's backup, deeper
+        backup = folder / f".watch-video-old-{os.getpid()}-xxxxxxxx"
+        longest = len(str(backup / name / "sheets" / wv.SET_ASIDE_DIR)) + 20
+        self.assertIn(f"error: the stretch's longest path would be {longest} characters, more than the 259", err)
+        self.assertEqual([kind for kind, _, _ in calls], ["extract"])
+        self.assertEqual(tree_snapshot(folder), before)
+
+    def test_the_path_check_counts_windows_units_so_an_emoji_title_is_refused(self):
+        lib = fresh("stretch-emoji-path")
+        info = {**GOOD_INFO, "title": "\U0001F600" * 45}  # each emoji is one Python character and two UTF-16 units
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info)):
+            code, out, err = run_main(LINK, "--library", str(lib))
+        self.assertEqual(code, 0, err)
+        folder = Path(json.loads(out.strip().splitlines()[-1])["folder"])
+        self.assertIn("\U0001F600" * 45, folder.name)
+        deepest = str(folder / "09 stretch 00h00m01s000 to 00h00m02s000 at 2 fps" / "sheets" / wv.SET_ASIDE_DIR)
+        chars, units = len(deepest) + 20, len(deepest.encode("utf-16-le")) // 2 + 20
+        self.assertLessEqual(chars, 259, "counted in Python characters, it would pass")
+        self.assertGreater(units, 259)
+        calls = []
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info, calls=calls, forbid_download=True)):
+            code, out, err = run_main(LINK, "--library", str(lib), "--stretch", "1", "2", "--rate", "2")
+        self.assertEqual(code, 1, err)
+        self.assertIn(f"error: the stretch's longest path would be {units} characters, more than the 259", err)
+        self.assertEqual([kind for kind, _, _ in calls], ["extract"])
+
+    def test_an_end_past_the_length_is_no_upper_bound(self):
+        huge = "1" + "0" * 20  # 21 digits: passed to ffmpeg's trim it is refused as too large
+        p, s = run_tool(self.video, self.lib, "--stretch", "11", huge, "--rate", "every")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        st = s["stretch"]
+        self.assertEqual((st["end"], st["frames_captured"]), (1e20, 30), "11.0 to the last frame, 11.967")
+        data = json.loads((Path(s["folder"]) / st["folder"] / "stretch.json").read_text("utf-8"))
+        self.assertEqual((data["asked"]["end"], data["used"]["end"]), (huge, 1e20))
+
+    def test_an_end_past_the_length_reaches_the_capture_as_a_finite_bound(self):
+        # a file that reports a short length must not be captured past what the start guard sized
+        for asked, want in (("12.5", 12.5), ("1" + "0" * 20, 12.0 + wv.STRETCH_DECODE_PAD)):
+            with self.subTest(asked), mock.patch.object(wv, "every_frame_frames", wraps=wv.every_frame_frames) as spy:
+                code, out, err = self.stretch(self.lib, "11", asked, "--rate", "every")
+            self.assertEqual(code, 0, err)
+            end = spy.call_args.args[3]
+            self.assertEqual(end, want)
+            self.assertLessEqual(end, 12.0 + wv.STRETCH_DECODE_PAD)
+            self.assertEqual(json.loads(out.strip().splitlines()[-1])["stretch"]["frames_captured"], 30)
+
+    def test_a_stretch_refuses_a_video_that_is_not_the_folders(self):
+        lib = fresh("stretch-other-video")
+        p, s = run_tool(self.video, lib)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        transcript = Path(s["folder"]) / "01 transcript" / "transcript.json"
+        data = json.loads(transcript.read_text("utf-8"))
+        self.assertEqual(data["duration"], 12.0)
+        transcript.write_text(json.dumps({**data, "duration": 13.5}), encoding="utf-8")  # as if made from another video
+        before = tree_snapshot(Path(s["folder"]))
+        code, out, err = self.stretch(lib, "1.01", "2", "--rate", "2")
+        self.assertEqual(code, 1, err)
+        self.assertEqual(err.strip().splitlines()[-1], "error: the video at this link or path is 00:00:12.000 long and "
+                         "the folder was made from one 00:00:13.500 long, so it is not the one the folder was made "
+                         "from; run the normal pass again")
+        self.assertEqual(tree_snapshot(Path(s["folder"])), before)
+        transcript.write_text(json.dumps({**data, "duration": 12.9}), encoding="utf-8")  # within 1 s: the same video
+        code, out, err = self.stretch(lib, "1.01", "2", "--rate", "2")
+        self.assertEqual(code, 0, err)
+
+    def test_the_start_guard_refuses_and_leaves_the_folder_as_it_was(self):
+        before = tree_snapshot(self.folder)
+        with mock.patch.object(wv, "free_bytes", return_value=wv.EVERY_KEEP_FREE + 10**3):
+            code, out, err = self.stretch(self.lib, "1.01", "3", "--rate", "2")
+        self.assertEqual(code, 1, err)
+        self.assertRegex(err, r"error: the capture would need about .* so the capture was not started")
+        self.assertEqual(tree_snapshot(self.folder), before)
+        self.assertEqual(sorted(p.name for p in self.lib.iterdir()), [self.folder.name])
+
+    def test_the_guard_counts_a_rate_above_the_frame_rate_at_the_frame_rate(self):
+        e = wv.every_frame_estimate(3 - 1.01, 30.0, 1)["frames"]
+        self.assertEqual(e, 60)
+        with mock.patch.object(wv, "free_bytes", return_value=10**13):
+            code, out, err = self.stretch(self.lib, "1.01", "3", "--rate", "1000")
+        self.assertEqual(code, 0, err)
+        self.assertIn("capturing the stretch: about 60 frames expected", err)
+        self.assertEqual(json.loads(out.strip().splitlines()[-1])["stretch"]["frames_captured"], 59)  # 31/30 to 89/30 s
+
+    def test_the_running_floor_stops_ffmpeg_and_leaves_the_folder_as_it_was(self):
+        lib = fresh("stretch-stopped")
+        video = lavfi_video(lib.parent / "stretch-long.mp4", "testsrc2=s=320x180:r=30:d=60")
+        code, out, err = run_main(str(video), "--library", str(lib))
+        self.assertEqual(code, 0, err)
+        folder = Path(json.loads(out.strip().splitlines()[-1])["folder"])
+        before = tree_snapshot(folder)
+        reads, procs, real = [], [], subprocess.Popen
+
+        def free(path):  # the start check and two passes of the judging loop see room, the third does not
+            reads.append(path)
+            return 10**13 if len(reads) < 4 else wv.EVERY_STOP_FREE - 1
+
+        def spy(*a, **k):
+            procs.append(real(*a, **k))
+            return procs[-1]
+        with mock.patch.object(wv, "free_bytes", free), mock.patch.object(wv.subprocess, "Popen", spy):
+            code, out, err = self.stretch(lib, "1.01", "end", "--rate", "every", video=video)
+        self.assertEqual(code, 1, err)
+        self.assertIn("error: the capture was stopped: the library drive fell to", err)
+        ff = [p for p in procs if "passthrough" in p.args]
+        self.assertEqual(len(ff), 1)
+        self.assertTrue(ff[0].args[ff[0].args.index("-vf") + 1].startswith("select='gte(t\\,1.009999)',"),
+                        "the word end: a select bound alone, with no trim to end the decode")
+        self.assertIsNotNone(ff[0].poll(), "ffmpeg has ended")
+        self.assertNotEqual(ff[0].returncode, 0, "ffmpeg was stopped, not left to finish")
+        self.assertEqual(tree_snapshot(folder), before)
+        self.assertEqual([p.name for p in lib.iterdir()], [folder.name], "nothing of the stretch run is left")
+
+    def test_a_failed_stretch_publish_restores_the_earlier_copy(self):
+        before = tree_snapshot(self.folder)
+        real = os.replace
+
+        def flaky(src, dst, *a, **k):  # fail as the new copy moves in, after the earlier one has moved aside
+            if Path(dst).name == self.a_name and Path(src).parent.name.startswith(wv.STAGE_PREFIX):
+                raise OSError("forced replace failure")
+            return real(src, dst, *a, **k)
+        with mock.patch.object(wv.os, "replace", flaky):
+            code, out, err = self.stretch(self.lib, "5.02", "8", "--rate", "2")
+        self.assertEqual(code, 1)
+        self.assertIn("forced replace failure", err)
+        self.assertEqual(tree_snapshot(self.folder), before, "the earlier copy of the stretch is back")
+        self.assertEqual(sorted(p.name for p in self.lib.iterdir()), [self.folder.name])
 
 
 if __name__ == "__main__":

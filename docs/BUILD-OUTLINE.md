@@ -9,7 +9,7 @@ This is the outline of a working setup, written so someone else can rebuild it. 
 
 It was built and is used with Claude Code on Windows 11 with an NVIDIA GPU. Nothing in the design depends on Claude; any coding agent that can run a command and open images can use it.
 
-What this file is not: it is not the code. The script is one Python file of about 1,500 lines with a test file of 202 tests, and a second script of about 450 lines, `make_brief.py`, turns a brief into a PDF or Word file (18 tests, described at the end of Part 1). This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
+What this file is not: it is not the code. The script is one Python file of about 2,400 lines with a test file of 230 tests, and a second script of about 450 lines, `make_brief.py`, turns a brief into a PDF or Word file (18 tests, described at the end of Part 1). This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
 
 ---
 
@@ -39,7 +39,7 @@ Everything runs on your own machine. No video, frame or transcript is sent to an
 
 ### How it is run
 
-    <venv python> watch_video.py "<video link or path to a video file>" [--library DIR] [--system-certs] [--every-frame]
+    <venv python> watch_video.py "<video link or path to a video file>" [--library DIR] [--system-certs] [--every-frame | --stretch START END --rate R]
 
 Progress goes to the error stream. The last line of normal output is one JSON summary. A failure exits non-zero with one line saying why.
 
@@ -98,13 +98,16 @@ One folder per video, named `<date pulled> <channel> - <title> [<video id>]`. A 
 | `06 dropped frames/` | Contact sheets of everything the picker dropped. |
 | `07 every frame/` | Made only by `--every-frame`: every frame of the whole video, a frame identical to the one kept before it set aside, and `every-frame.json` with each set-aside run. A normal run leaves it as it is. |
 | `08 every frame sheets/` | Made only by `--every-frame`: the kept frames at most 20 a sheet, and in `set aside/` one tile per set-aside run. |
+| `09 stretch <start> to <end> at <rate>/` | Made only by `--stretch`: one folder per stretch and rate, for example `09 stretch 01h00m00s000 to end at 2 fps`. `frames/` holds the kept frames, each named by its own time in the whole video; `sheets/` holds them at most 20 a sheet, with one tile per set-aside run in `set aside/`; `stretch.json` gives the start, end and rate as asked and as used, the frame rate, the frames captured, kept and set aside, each set-aside run and each renamed collision. The same stretch at the same rate run again replaces its own folder; every other folder is left as it is. |
 | `source/` | The original file, for local videos only. |
 
 The JSON summary printed at the end carries: folder, title, channel, video id, posted date, length, frames kept, frames dropped, frames by kind, whether speech was found, the spoken language and the model's confidence in it (`language`, `language_probability`), the three top-scoring languages with their scores (`languages_heard`), whether captions were found (`captions_found`), `description_chars`, `chapters`, the site's counts (`view_count`, `like_count`, null when not reported), how many tags and comments were kept (`tags`, `comments`), whether a pinned comment was kept (`pinned_comment`), which device transcribed, whether the fallback library was used, which text the index follows (`index_text`: uploader, transcript or none), the voice filter used and the seconds it kept (`voice_filter`, `voice_filter_kept_seconds`), the line counts of both texts (`transcript_lines`, `caption_lines`), the track's language (`caption_language`), the two warnings (`text_warning`, `language_warning`), the every-frame estimate (`every_frame_estimate`), and what an every-frame run did (`every_frame`, null on a normal run).
 
+A stretch run (`--stretch START END --rate R`) does the stretch only. A time is seconds (90.5), M:SS or H:MM:SS, with at most three decimals, and the end may be the word `end`; the rate is frames a second from more than 0 to 1000, or `every`. It needs the folder a normal run made: for a link the video's id is checked right after the page is read and before the download, and the video alone is fetched, with no captions and no comments. It never transcribes, never runs the normal pass and never rewrites `00 README.md`; a later normal run's README lists the stretch folders. The capture is the every-frame capture cut by one ffmpeg `select` placed first in the chain: a frame is kept when start <= t < end on the whole video's timeline, and at a rate the first source frame of each slot [start + k/rate, start + (k+1)/rate) is kept, so every name equals the whole-video capture's. `trim` is not used for the cut, because it rounds its bounds to the stream's time base, which in an AVI is one frame long; a `trim` 2 seconds past the end only ends the decode early. Identical frames are set aside as in an every-frame run. Its summary carries five keys: folder, title, video_id, duration_seconds and `stretch` (the folder, start, end and rate as used, frames captured, kept, set aside, runs, renamed, storage_bytes, sheets, set_aside_sheets).
+
 ### Tests
 
-202 tests in one file, run with the same Python as the tool. They build small test videos on the fly (a screen where one line changes, a cursor blink, screens shown in the order A, B, A, C, a re-encoded copy of the same picture) and assert exactly which frames are kept. The frame picker was also checked by eye against one real video, stretch by stretch. Run the tests before changing the tool. There is also a `misses` file: when the agent finds something on a dropped sheet that should have been kept, it is logged there as a future test case.
+230 tests in one file, run with the same Python as the tool. They build small test videos on the fly (a screen where one line changes, a cursor blink, screens shown in the order A, B, A, C, a re-encoded copy of the same picture) and assert exactly which frames are kept. The frame picker was also checked by eye against one real video, stretch by stretch. Run the tests before changing the tool. There is also a `misses` file: when the agent finds something on a dropped sheet that should have been kept, it is logged there as a future test case.
 
 ### The brief script
 
