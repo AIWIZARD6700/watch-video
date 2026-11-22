@@ -9,7 +9,7 @@ This is the outline of a working setup, written so someone else can rebuild it. 
 
 It was built and is used with Claude Code on Windows 11 with an NVIDIA GPU. Nothing in the design depends on Claude; any coding agent that can run a command and open images can use it.
 
-What this file is not: it is not the code. The script is one Python file of about 1,500 lines with a test file of 182 tests, and a second script of about 450 lines, `make_brief.py`, turns a brief into a PDF or Word file (18 tests, described at the end of Part 1). This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
+What this file is not: it is not the code. The script is one Python file of about 1,500 lines with a test file of 202 tests, and a second script of about 450 lines, `make_brief.py`, turns a brief into a PDF or Word file (18 tests, described at the end of Part 1). This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
 
 ---
 
@@ -39,7 +39,7 @@ Everything runs on your own machine. No video, frame or transcript is sent to an
 
 ### How it is run
 
-    <venv python> watch_video.py "<video link or path to a video file>" [--library DIR] [--system-certs]
+    <venv python> watch_video.py "<video link or path to a video file>" [--library DIR] [--system-certs] [--every-frame]
 
 Progress goes to the error stream. The last line of normal output is one JSON summary. A failure exits non-zero with one line saying why.
 
@@ -96,13 +96,15 @@ One folder per video, named `<date pulled> <channel> - <title> [<video id>]`. A 
 | `04 index.md` | The leading text and frames lined up in time order, each stretch labelled by kind. A track written by a person leads when the speech model scores its language 0.2 or more (with no score to go on (no speech found, or a language code the speech model does not list), when it is in the language the site reports); otherwise the tool's transcript does. |
 | `05 notes.md` | Five empty headings for the agent to fill in. |
 | `06 dropped frames/` | Contact sheets of everything the picker dropped. |
+| `07 every frame/` | Made only by `--every-frame`: every frame of the whole video, a frame identical to the one kept before it set aside, and `every-frame.json` with each set-aside run. A normal run leaves it as it is. |
+| `08 every frame sheets/` | Made only by `--every-frame`: the kept frames at most 20 a sheet, and in `set aside/` one tile per set-aside run. |
 | `source/` | The original file, for local videos only. |
 
-The JSON summary printed at the end carries: folder, title, channel, video id, posted date, length, frames kept, frames dropped, frames by kind, whether speech was found, the spoken language and the model's confidence in it (`language`, `language_probability`), the three top-scoring languages with their scores (`languages_heard`), whether captions were found (`captions_found`), `description_chars`, `chapters`, the site's counts (`view_count`, `like_count`, null when not reported), how many tags and comments were kept (`tags`, `comments`), whether a pinned comment was kept (`pinned_comment`), which device transcribed, whether the fallback library was used, which text the index follows (`index_text`: uploader, transcript or none), the voice filter used and the seconds it kept (`voice_filter`, `voice_filter_kept_seconds`), the line counts of both texts (`transcript_lines`, `caption_lines`), the track's language (`caption_language`), and the two warnings (`text_warning`, `language_warning`).
+The JSON summary printed at the end carries: folder, title, channel, video id, posted date, length, frames kept, frames dropped, frames by kind, whether speech was found, the spoken language and the model's confidence in it (`language`, `language_probability`), the three top-scoring languages with their scores (`languages_heard`), whether captions were found (`captions_found`), `description_chars`, `chapters`, the site's counts (`view_count`, `like_count`, null when not reported), how many tags and comments were kept (`tags`, `comments`), whether a pinned comment was kept (`pinned_comment`), which device transcribed, whether the fallback library was used, which text the index follows (`index_text`: uploader, transcript or none), the voice filter used and the seconds it kept (`voice_filter`, `voice_filter_kept_seconds`), the line counts of both texts (`transcript_lines`, `caption_lines`), the track's language (`caption_language`), the two warnings (`text_warning`, `language_warning`), the every-frame estimate (`every_frame_estimate`), and what an every-frame run did (`every_frame`, null on a normal run).
 
 ### Tests
 
-182 tests in one file, run with the same Python as the tool. They build small test videos on the fly (a screen where one line changes, a cursor blink, screens shown in the order A, B, A, C, a re-encoded copy of the same picture) and assert exactly which frames are kept. The frame picker was also checked by eye against one real video, stretch by stretch. Run the tests before changing the tool. There is also a `misses` file: when the agent finds something on a dropped sheet that should have been kept, it is logged there as a future test case.
+202 tests in one file, run with the same Python as the tool. They build small test videos on the fly (a screen where one line changes, a cursor blink, screens shown in the order A, B, A, C, a re-encoded copy of the same picture) and assert exactly which frames are kept. The frame picker was also checked by eye against one real video, stretch by stretch. Run the tests before changing the tool. There is also a `misses` file: when the agent finds something on a dropped sheet that should have been kept, it is logged there as a future test case.
 
 ### The brief script
 

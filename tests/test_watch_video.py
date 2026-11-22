@@ -8,6 +8,7 @@ Classes:
   PureFunctionTest  small functions: bands, names, VTT, URLs, ids, index, sheets, sweep, model lookup
   PipelineTest      the real script on no-audio fixtures and with a faked yt-dlp (no Whisper, fast)
   WatchVideoTest    the real command line on the speech fixture (uses Whisper; first-ever run downloads the model)
+  EveryFrameTest    --every-frame: the estimate, the set-aside rule, the real command line, the free-space floors
 
 Library for runs: _scratch-library\\_test\\<name>; each test folder is recreated fresh and left in place afterwards.
 """
@@ -15,6 +16,7 @@ import contextlib
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -1089,7 +1091,7 @@ class PipelineTest(unittest.TestCase):
             with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info or GOOD_INFO, forbid_download=source != LINK)), \
                     mock.patch.object(wv, "transcribe", return_value=result), \
                     mock.patch.object(wv, "probe", side_effect=lambda v, real=wv.probe: (
-                        (real(v)[0], True, True) if source == LINK else real(v))):
+                        (real(v)[0], True, True, *real(v)[3:]) if source == LINK else real(v))):
                 code, out, err = run_main(str(source), "--library", str(fresh("summary-keys")))
             self.assertEqual(code, 0, err)
             s = json.loads(out.strip().splitlines()[-1])
@@ -2325,7 +2327,7 @@ class AnySiteTest(unittest.TestCase):
         self.assertEqual(site.hits[:1], ["/aes.m3u8"])
         self.assertIn("/key", site.hits)
         self.assertIn("/seg0.ts", site.hits)
-        duration, has_audio, has_video = wv.probe(video)  # decrypted: a real video, not ciphertext
+        duration, has_audio, has_video, *_ = wv.probe(video)  # decrypted: a real video, not ciphertext
         self.assertTrue(has_video)
         self.assertAlmostEqual(duration, wv.probe(STATIC)[0], delta=0.5)
 
@@ -3001,7 +3003,7 @@ class SiteTextTest(unittest.TestCase):
     def test_a_probed_length_over_the_cap_is_refused_before_transcription(self):
         lib = fresh("site-long")
         with mock.patch("yt_dlp.YoutubeDL", fake_ydl({"id": "1", "title": "t", "extractor_key": "Generic"})), \
-                mock.patch.object(wv, "probe", return_value=(6 * 3600 + 1, True, True)), \
+                mock.patch.object(wv, "probe", return_value=(6 * 3600 + 1, True, True, 30.0, (640, 360))), \
                 mock.patch.object(wv, "transcribe", side_effect=AssertionError("transcription was reached")):
             code, out, err = run_main("https://videos.example/1", "--library", str(lib))
         self.assertEqual(code, 1)
@@ -3018,6 +3020,338 @@ class SiteTextTest(unittest.TestCase):
             self.assertIn(line, err)
             self.assertNotIn("unexpected", err)
             self.assertEqual(list(lib.iterdir()), [])
+
+
+# ---------- EveryFrameTest: --every-frame ----------
+
+def lavfi_video(path, graph, *extra):
+    """A no-audio test video from one lavfi graph (several chains end in [out0])."""
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", graph, *extra, "-an",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)], check=True)
+    return path
+
+
+def box(x, shade=30):
+    im = Image.new("RGB", (320, 180), (shade, shade, shade))
+    ImageDraw.Draw(im).rectangle((x, 40, x + 80, 120), fill="white")
+    return im
+
+
+class EveryFrameTest(unittest.TestCase):
+    """The estimate, the set-aside rule on generated frames, the real command line with --every-frame at a constant
+    and a variable frame rate, the two free-space floors in process, and a failed every-frame publish."""
+
+    @classmethod
+    def setUpClass(cls):
+        build_fixtures()
+        d = fresh("every-videos")
+        # 60 fps: 1 s of moving picture (every frame differs), then 1 s held
+        cls.cfr = lavfi_video(d / "cfr60.mp4", "testsrc2=s=320x180:r=60:d=1[a];smptehdbars=s=320x180:r=60:d=1[b];"
+                                              "[a][b]concat=n=2:v=1:a=0[out0]")
+        # 60 frames at irregular times: 0.1 and 0.100065 s both round to the same millisecond name
+        cls.vfr = lavfi_video(d / "vfr.mp4", "testsrc2=s=320x180:r=30:d=2,setpts='N/30/TB+0.02*mod(N\\,3)/TB'",
+                              "-fps_mode", "passthrough")
+        cls.long = lavfi_video(d / "long.mp4", "testsrc2=s=320x180:r=30:d=60")  # long enough to stop it mid-run
+        # 30 frames at irregular, rising times, each a flat grey 7 levels brighter than the one before
+        cls.lum = lavfi_video(d / "lum.mp4", "color=c=black:s=320x180:r=30:d=1,geq=lum='24+N*7':cb=128:cr=128,"
+                                             "setpts='(N+N*N/60)/30/TB'", "-fps_mode", "passthrough")
+        cls.lib = fresh("every-cli")
+        cls.p, cls.s = run_tool(cls.cfr, cls.lib, "--every-frame")
+        cls.folder = Path(cls.s["folder"]) if cls.s else None
+        cls.every_readme = (cls.folder / "00 README.md").read_text("utf-8") if cls.s else ""
+        cls.every_before = {n: tree_snapshot(cls.folder / n) for n in wv.EVERY_SWAP} if cls.s else None
+        cls.normal_p, cls.normal = run_tool(cls.cfr, cls.lib)  # a normal run afterwards, on the same folder
+        cls.vfr_p, cls.vfr_s = run_tool(cls.vfr, fresh("every-vfr"), "--every-frame")
+
+    def judge(self, pictures, times=None):
+        d = fresh("every-judge")
+        raw, kept, sheets = d / "raw", d / "07", d / "08"
+        for f in (raw, kept, sheets):
+            f.mkdir()
+        frames = []
+        for i, im in enumerate(pictures):
+            im.save(raw / f"f_{i:09d}.jpg", quality=95)
+            frames.append((times[i] if times else i / 30, raw / f"f_{i:09d}.jpg"))
+        record = wv.set_aside_identical(frames, kept, sheets)
+        self.assertEqual(list(raw.iterdir()), [], "every frame is kept (moved) or set aside (deleted)")
+        self.assertEqual(record["kept"] + record["set_aside"], record["frames_decoded"])
+        self.assertEqual(len(list(kept.iterdir())), record["kept"])
+        self.assertEqual(len(list((sheets / wv.SET_ASIDE_DIR).iterdir())), math.ceil(len(record["set_aside_runs"]) / 20))
+        return record, sorted(f.name for f in kept.iterdir())
+
+    def test_the_estimate_arithmetic(self):
+        e = wv.every_frame_estimate(60.0, 30.0, 100_000)
+        self.assertEqual(e, {"frames": 1800, "storage_bytes": (1800 + 90) * 100_000, "sheets": 90,
+                             "seconds_at_least": round(1800 * wv.EVERY_SECONDS_PER_FRAME)})
+        self.assertEqual(wv.every_frame_estimate(10.0, 0.0, 100_000)["frames"], 0)
+
+    def test_probe_reads_the_average_frame_rate_and_the_picture_size(self):
+        duration, has_audio, has_video, fps, size = wv.probe(self.cfr)
+        self.assertEqual((has_audio, has_video, fps, size), (False, True, 60.0, (320, 180)))
+        duration, _, _, fps, _ = wv.probe(self.vfr)
+        self.assertAlmostEqual(fps, 60 / duration, delta=0.01)  # the average, not r_frame_rate's 30
+        self.assertNotEqual(fps, 30.0)
+
+    def test_a_normal_run_reports_the_estimate(self):
+        self.assertEqual(self.normal_p.returncode, 0, self.normal_p.stderr)
+        e = self.normal["every_frame_estimate"]
+        self.assertEqual((e["frames"], e["sheets"]), (120, 6))
+        self.assertGreater(e["storage_bytes"], 0)
+        self.assertIsNone(self.normal["every_frame"])
+        readme = (self.folder / "00 README.md").read_text("utf-8")
+        self.assertIn("- Every-frame estimate, each figure rough: about 120 frames; about ", readme)
+        self.assertIn("before identical frames are set aside", readme)
+        self.assertIn("also repeats the fetch, the transcription and this normal pass", readme)
+
+    def test_a_held_picture_is_set_aside_as_one_run_with_one_tile(self):
+        record, names = self.judge([box(10)] * 10)
+        self.assertEqual((record["kept"], record["set_aside"]), (1, 9))
+        self.assertEqual(record["set_aside_runs"], [{"start": round(1 / 30, 3), "end": 0.3, "count": 9}])
+        self.assertEqual(names, ["00h00m00s000.jpg"])
+
+    def test_a_slow_fade_keeps_frames_once_the_difference_has_grown(self):
+        record, _ = self.judge([box(10, shade) for shade in range(0, 61)])
+        self.assertGreater(record["kept"], 5, "compared with the last kept frame, the fade is kept as it grows")
+        self.assertGreater(record["set_aside"], 0)
+
+    def test_a_cut_a_return_and_a_flicker(self):
+        a, b = box(10), box(200)
+        record, _ = self.judge([a] * 5 + [b] * 5)
+        self.assertEqual((record["kept"], [r["count"] for r in record["set_aside_runs"]]), (2, [4, 4]))
+        record, _ = self.judge([a] * 3 + [b] * 3 + [a] * 3)
+        self.assertEqual(record["kept"], 3, "a return to an earlier picture is kept")
+        record, _ = self.judge([a, b] * 3)
+        self.assertEqual((record["kept"], record["set_aside"]), (6, 0), "a two-frame flicker keeps every frame")
+
+    def test_two_frames_with_the_same_time_name_are_both_kept(self):
+        record, names = self.judge([box(10), box(200)], times=[1.0, 1.0002])
+        self.assertEqual(names, ["00h00m01s000.jpg", "00h00m01s000_2.jpg"])
+        self.assertEqual(record["renamed"], [{"file": "00h00m01s000_2.jpg", "seconds": 1.0}])
+
+    def test_the_command_line_captures_every_frame_at_a_constant_rate(self):
+        self.assertEqual(self.p.returncode, 0, self.p.stderr)
+        e = self.s["every_frame"]
+        self.assertEqual(e["frames_decoded"], 120)
+        self.assertEqual(e["kept"] + e["set_aside"], 120)
+        self.assertGreater(e["kept"], 40)
+        self.assertGreaterEqual(e["set_aside_runs"], 1)
+        data = json.loads((self.folder / "07 every frame" / "every-frame.json").read_text("utf-8"))
+        self.assertEqual((data["frame_rate"], data["frames_decoded"], data["kept"]), (60.0, 120, e["kept"]))
+        self.assertEqual(sum(r["count"] for r in data["set_aside_runs"]), e["set_aside"])
+        sheets = sorted((self.folder / "08 every frame sheets").glob("*.jpg"))
+        self.assertEqual(len(sheets), math.ceil(e["kept"] / 20), "at most 20 tiles a sheet")
+        self.assertEqual(e["sheets"], len(sheets))
+        with Image.open(sheets[0]) as im:
+            self.assertEqual(im.size, (6 * wv.DROPPED_TILE[0], 4 * wv.DROPPED_TILE[1]), "a full sheet is 20 tiles")
+        self.assertEqual(len(list((self.folder / "08 every frame sheets" / "set aside").glob("*.jpg"))),
+                         e["set_aside_sheets"])
+        self.assertIn(f"- Every frame: captured, every frame of the whole video: 120 frames decoded, {e['kept']} kept",
+                      self.every_readme)
+        self.assertIn("`08 every frame sheets/`: the kept frames in time order", self.every_readme)
+        self.assertEqual(sorted(p.name for p in self.lib.iterdir()), [self.folder.name], "no stage is left")
+
+    def test_the_command_line_captures_every_frame_at_a_variable_rate(self):
+        self.assertEqual(self.vfr_p.returncode, 0, self.vfr_p.stderr)
+        e = self.vfr_s["every_frame"]
+        self.assertEqual(e["frames_decoded"], 60)
+        self.assertEqual(e["kept"] + e["set_aside"], 60)
+        self.assertGreaterEqual(e["renamed"], 1, "frames at 0.1 s and 0.100065 s share a name and both are kept")
+        kept = [p for p in (Path(self.vfr_s["folder"]) / "07 every frame").iterdir() if p.suffix == ".jpg"]
+        self.assertEqual(len(kept), e["kept"])
+
+    def test_a_normal_run_afterwards_leaves_the_capture_and_names_it(self):
+        self.assertEqual(self.normal_p.returncode, 0, self.normal_p.stderr)
+        for n in wv.EVERY_SWAP:
+            self.assertEqual(tree_snapshot(self.folder / n), self.every_before[n], n)
+        readme = (self.folder / "00 README.md").read_text("utf-8")
+        self.assertIn("- Every-frame capture: an earlier run with `--every-frame` made `07 every frame/`", readme)
+        self.assertNotIn("- Every frame: captured", readme)
+
+    def test_the_refusal_comes_before_transcription_and_leaves_nothing(self):
+        lib = fresh("every-refused")
+        with mock.patch.object(wv, "free_bytes", return_value=wv.EVERY_KEEP_FREE + 10**6), \
+                mock.patch.object(wv, "transcribe", side_effect=AssertionError("transcription was reached")):
+            code, out, err = run_main(str(SILENT), "--library", str(lib), "--every-frame")
+        self.assertEqual(code, 1, err)
+        self.assertRegex(err, r"error: every frame would need about .* and the library drive has 10\.0 GB free; at "
+                              r"least 10\.0 GB must stay free, so the every-frame run was not started")
+        self.assertEqual(list(lib.iterdir()), [])
+
+    def test_the_running_floor_stops_ffmpeg_and_keeps_the_earlier_folders(self):
+        lib = fresh("every-stopped")
+        video = self.long
+        code, out, err = run_main(str(video), "--library", str(lib))
+        self.assertEqual(code, 0, err)
+        folder = Path(json.loads(out.strip().splitlines()[-1])["folder"])
+        before = tree_snapshot(folder)
+        reads, procs, real = [], [], subprocess.Popen
+
+        def free(path):  # the start check and two passes of the judging loop see room, the third does not
+            reads.append(path)
+            return 10**13 if len(reads) < 4 else wv.EVERY_STOP_FREE - 1
+
+        def spy(*a, **k):
+            procs.append(real(*a, **k))
+            return procs[-1]
+        with mock.patch.object(wv, "free_bytes", free), mock.patch.object(wv.subprocess, "Popen", spy):
+            code, out, err = run_main(str(video), "--library", str(lib), "--every-frame")
+        self.assertEqual(code, 1, err)
+        self.assertIn("error: the every-frame run was stopped: the library drive fell to", err)
+        ff = [p for p in procs if "passthrough" in p.args]
+        self.assertEqual(len(ff), 1)
+        self.assertIsNotNone(ff[0].poll(), "ffmpeg has ended")
+        self.assertNotEqual(ff[0].returncode, 0, "ffmpeg was stopped, not left to finish")
+        args = ff[0].args
+        lock = args.index("-protocol_whitelist")
+        self.assertEqual(args[lock + 1], "file,crypto,data")
+        self.assertLess(lock, args.index("-i"), "the local-only lock comes before the input")
+        self.assertIn("-nostdin", args)
+        self.assertEqual(tree_snapshot(folder), before, "the earlier folders are kept as they were")
+        self.assertEqual([p.name for p in lib.iterdir()], [folder.name], "nothing of the every-frame work is left")
+
+    def test_an_ffmpeg_that_fails_mid_run_is_named_and_judging_stops(self):
+        lib = fresh("every-ffmpeg-fails")
+        procs, greys, real_popen, real_grey = [], [], subprocess.Popen, wv._grey
+
+        def spy(*a, **k):
+            procs.append(real_popen(*a, **k))
+            return procs[-1]
+
+        def grey(path):  # once the capture is judging, its ffmpeg dies at the third frame
+            ff = [p for p in procs if "passthrough" in p.args]
+            if ff:
+                greys.append(path)
+                if len(greys) == 3:
+                    ff[0].kill()
+                    ff[0].wait()
+            return real_grey(path)
+        with mock.patch.object(wv.subprocess, "Popen", spy), mock.patch.object(wv, "_grey", grey):
+            code, out, err = run_main(str(self.long), "--library", str(lib), "--every-frame")
+        self.assertEqual(code, 1, err)
+        self.assertIn("error: ffmpeg failed:", err)
+        self.assertNotIn("unexpected", err)
+        self.assertEqual(len(greys), 3, "no frame is judged after ffmpeg has failed")
+        self.assertEqual(list(lib.iterdir()), [])
+
+    def test_a_hard_kill_of_the_tool_ends_its_ffmpeg(self):
+        lib = fresh("every-orphan")
+        video = lavfi_video(lib / "still.mp4", "color=c=gray:s=320x180:r=30:d=1200")  # about 12 s of ffmpeg here
+        (lib / "stage").mkdir()
+        child_code = ("import subprocess, sys, time\n"
+                      f"sys.path.insert(0, {str(TOOL)!r})\n"
+                      "import watch_video as wv\n"
+                      "from pathlib import Path\n"
+                      "real = subprocess.Popen\n"
+                      "def spy(*a, **k):\n"
+                      "    p = real(*a, **k)\n"
+                      "    print(p.pid, flush=True)\n"
+                      "    return p\n"
+                      "subprocess.Popen = spy\n"
+                      "frames = wv.every_frame_frames(Path(sys.argv[1]), Path(sys.argv[2]))\n"
+                      "next(frames)\n"
+                      "print('judging', flush=True)\n"
+                      "time.sleep(300)\n")
+        child = subprocess.Popen([sys.executable, "-c", child_code, str(video), str(lib / "stage")],
+                                 stdout=subprocess.PIPE, text=True)
+        pid, ended = None, False
+        try:
+            pid = int(child.stdout.readline())
+            self.assertEqual(child.stdout.readline().strip(), "judging")
+            self.assertTrue(wv.pid_alive(pid), "ffmpeg is still capturing when the tool is killed")
+            child.kill()  # the tool's process alone, as End task or taskkill /F without /T does
+            child.wait()
+            deadline = time.monotonic() + 2  # the job ends ffmpeg at once; left alone it would run on for seconds
+            while wv.pid_alive(pid) and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertFalse(wv.pid_alive(pid), "ffmpeg ended with the tool")
+            ended = True
+        finally:
+            child.kill()
+            child.wait()
+            child.stdout.close()
+            # once ffmpeg has ended, Windows may give its number to another program, so it is never ended then
+            if pid and not ended and wv.pid_alive(pid):
+                subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+
+    def test_sheets_are_not_drawn_under_the_floor(self):
+        # a set-aside run reaches the set-aside sheet's check; frames that all differ reach only the kept sheet's
+        for case, images in (("set-aside", [box(10)] * 3 + [box(200)]), ("kept only", [box(10), box(100), box(200)])):
+            with self.subTest(case):
+                d = fresh(f"every-sheet-floor-{case[:4]}")
+                raw, kept, sheets = d / "raw", d / "07", d / "08"
+                for f in (raw, kept, sheets):
+                    f.mkdir()
+                frames = []
+                for i, im in enumerate(images):
+                    im.save(raw / f"f_{i:09d}.jpg", quality=95)
+                    frames.append((i / 30, raw / f"f_{i:09d}.jpg"))
+                with mock.patch.object(wv, "free_bytes", return_value=wv.EVERY_STOP_FREE - 1), \
+                        self.assertRaisesRegex(wv.WatchError, "the every-frame run was stopped"):
+                    wv.set_aside_identical(frames, kept, sheets)
+                self.assertEqual(list(sheets.rglob("*.jpg")), [], "no sheet is drawn below the floor")
+
+    def test_an_avi_whose_time_base_is_one_frame_is_captured_whole(self):
+        video = fresh("every-avi") / "two.avi"  # AVI keeps a time base of 1/25, one frame long, where setpts can land a tick low
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "testsrc2=s=320x180:r=25:d=2", "-an", "-c:v", "mpeg4", "-q:v", "3", str(video)], check=True)
+        p, s = run_tool(video, fresh("every-avi-lib"), "--every-frame")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(s["every_frame"]["frames_decoded"], 50)
+
+    def test_only_the_showinfo_filters_own_lines_give_times(self):
+        real = b"[Parsed_showinfo_1 @ 000001d2c] n:   2 pts:   1536 pts_time:0.1     duration:    512"
+        self.assertEqual(wv.SHOWINFO_RE.match(real).group(1), b"0.1")
+        for forged in (b"    title           : n: 1 pts: 1 pts_time:5",
+                       b"                    : [Parsed_showinfo_0 @ 0] n: 1 pts: 1 pts_time:5",
+                       b"[mjpeg @ 0] n: 1 pts: 1 pts_time:5"):
+            self.assertIsNone(wv.SHOWINFO_RE.match(forged), forged)
+
+    def test_each_kept_frame_carries_its_own_time(self):
+        p, s = run_tool(self.lum, fresh("every-lum"), "--every-frame")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(s["every_frame"]["kept"], 30, "every frame is 7 grey levels from the one before")
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time",
+                                "-of", "default=noprint_wrappers=1:nokey=1", str(self.lum)],
+                               capture_output=True, text=True, check=True)
+        times = [float(x) for x in probe.stdout.split()]  # frame N's time, N being the frame's brightness rank
+        files = [f for f in (Path(s["folder"]) / "07 every frame").iterdir() if f.suffix == ".jpg"]
+        brightness = {}
+        for f in files:
+            with Image.open(f) as im:
+                brightness[f.name] = float(np.asarray(im.convert("L")).mean())
+        for n, name in enumerate(sorted(brightness, key=brightness.get)):
+            self.assertEqual(name.split("_")[0].removesuffix(".jpg"), wv.frame_name(times[n])[:-4], name)
+
+    def test_a_failed_every_frame_publish_restores_the_earlier_folders(self):
+        lib = fresh("every-publish-fail")
+        code, out, err = run_main(str(self.cfr), "--library", str(lib), "--every-frame")
+        self.assertEqual(code, 0, err)
+        folder = Path(json.loads(out.strip().splitlines()[-1])["folder"])
+        before = tree_snapshot(folder)
+        real = os.replace
+
+        def flaky(src, dst, *a, **k):  # fail as the new 08 moves in, after every other item has
+            if Path(dst).name == "08 every frame sheets" and Path(src).parent.name.startswith(wv.STAGE_PREFIX):
+                raise OSError("forced replace failure")
+            return real(src, dst, *a, **k)
+        with mock.patch.object(wv.os, "replace", flaky):
+            code, out, err = run_main(str(self.cfr), "--library", str(lib), "--every-frame")
+        self.assertEqual(code, 1)
+        self.assertIn("forced replace failure", err)
+        self.assertEqual(tree_snapshot(folder), before, "every swapped folder, 07 and 08 included, is restored")
+
+    def test_the_start_check_counts_a_local_files_copy(self):
+        lib = fresh("every-source")
+        duration, _, _, fps, (w, h) = wv.probe(SILENT)
+        frames_need = wv.every_frame_estimate(duration, fps, w * h * min(1.0, 1920 / min(w, h)) ** 2
+                                              * wv.EVERY_BYTES_PER_PIXEL)["storage_bytes"]
+        free = wv.EVERY_KEEP_FREE + frames_need + SILENT.stat().st_size // 2  # room for the frames, not the copy
+        with mock.patch.object(wv, "free_bytes", return_value=free), \
+                mock.patch.object(wv, "transcribe", side_effect=AssertionError("transcription was reached")):
+            code, out, err = run_main(str(SILENT), "--library", str(lib), "--every-frame")
+        self.assertEqual(code, 1, err)
+        self.assertIn("so the every-frame run was not started", err)
+        self.assertEqual(list(lib.iterdir()), [])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """watch_video.py: turn a video link or a local video into a folder an agent (and a human) can "watch".
 
-Usage: <venv python> watch_video.py <video-link-or-file-path> [--library DIR] [--system-certs]
+Usage: <venv python> watch_video.py <video-link-or-file-path> [--library DIR] [--system-certs] [--every-frame]
 
 Output folder (inside the library): transcript with a time on every word, frames named by time,
 per-minute contact sheets, an index lining speech up with frames, and an empty notes file.
@@ -137,6 +137,20 @@ Assumptions (named here so nobody has to dig):
   picture all read as people and are thinned like a talking head (only the dropped-frame sheets show them); a
   playing video embedded in a screen reads as a camera picture, so it is masked like a presenter and its changes
   are dropped.
+- Every frame (--every-frame; every_frame_frames, set_aside_identical). Every normal run reports a rough estimate:
+  frames from the length and ffprobe's avg_frame_rate, storage from the mean size of the run's evenly spaced samples
+  (before identical frames are set aside; camera footage or a moving presenter picture sets little aside), sheets,
+  and at least EVERY_SECONDS_PER_FRAME a frame for the capture alone. An every-frame run does the whole normal pass
+  again, then decodes every frame of the whole video (-fps_mode passthrough, the normal scale and quality) into the
+  stage, judging each one as ffmpeg finishes it: a frame that matches the last kept frame by the duplicate test with
+  no presenter region and no memory is set aside (its file deleted, its run recorded); a name two frames share gets a
+  numbered suffix, never a skip. It is refused before transcription unless the library drive would keep
+  EVERY_KEEP_FREE free (storage sized at EVERY_BYTES_PER_PIXEL), and stopped when the drive falls under
+  EVERY_STOP_FREE; the C: fallback has the same floors. 07 and 08 are swapped in only by an every-frame run; a normal
+  run leaves them as they are and its README names them. Known limits: the test compares grey half-size copies, so a
+  change of colour alone or a change under about 2 pixels is set aside with its run; a set-aside frame of a link is
+  gone after the run (the video is not kept); a killed every-frame run leaves its stage, which may be large, until a
+  later run sweeps it after STALE_HOURS.
 - A video whose first frame does not start at t=0 is not offset-corrected.
 - Certificates are always verified, against the Mozilla root list from certifi; --system-certs trusts the Windows
   certificate store instead (yt-dlp's no-certifi), for a network with its own certificates.
@@ -230,6 +244,17 @@ LOCAL_ONLY = ("-protocol_whitelist", "file,crypto,data")
 SWAP = ("00 README.md", "01 transcript", "02 frames", "03 sheets", "04 index.md", "00 description.md", "00 comments.md",
         "06 dropped frames")
 DROPPED_DIR = SWAP[-1]  # 05 is the agent's notes file
+EVERY_SWAP = ("07 every frame", "08 every frame sheets")  # swapped in only by an every-frame run, so never in SWAP
+SET_ASIDE_DIR = "set aside"  # inside 08: one tile per run of set-aside frames
+FRAME_SCALE = "scale=min(1920\\,iw):-2"
+EVERY_BYTES_PER_PIXEL = 0.25  # the refusal's size of one frame at -q:v 2; frames kept from 8 real videos measured a
+# mean of 0.06 to 0.12 and a largest single frame of 0.22 bytes a pixel, so this errs high
+EVERY_SECONDS_PER_FRAME = 0.024  # the capture's own time per decoded frame: 32 s for 1350 frames of a 45 s 1080p 30 fps
+# generated video on this machine (2026-11-22); the fetch, the transcription and the normal pass come on top
+EVERY_KEEP_FREE = 10 * 10**9  # an every-frame run starts only when the library drive would keep this much free
+EVERY_STOP_FREE = 5 * 10**9  # and stops when the drive's free space falls under this while it runs
+# matched at the start of a line, on the filter's own prefix, so a title or comment in the log cannot add a time
+SHOWINFO_RE = re.compile(rb"\[Parsed_showinfo_\d+ @ [^\]]+\] n:\s*\d+\s+pts:\s*\S+\s+pts_time:(\S+)")
 
 
 def log(msg):
@@ -275,17 +300,27 @@ def need_tool(name):
 
 
 def probe(video):
-    """Returns (duration_seconds, has_audio, has_video)."""
-    p = run([need_tool("ffprobe"), "-v", "error", *LOCAL_ONLY, "-show_entries", "format=duration:stream=codec_type",
-             "-of", "json", str(video)])
+    """Returns (duration_seconds, has_audio, has_video, frame_rate, (width, height)): the first video stream's average
+    frame rate (avg_frame_rate, never r_frame_rate, which some variable-rate files report as 1000 or 90000) and its
+    picture size, 0.0 and (0, 0) when the stream does not report them."""
+    p = run([need_tool("ffprobe"), "-v", "error", *LOCAL_ONLY, "-show_entries",
+             "format=duration:stream=codec_type,avg_frame_rate,width,height", "-of", "json", str(video)])
     if p.returncode:
         raise WatchError(f"ffprobe could not read the video: {p.stderr.strip()[:200]}")
     data = json.loads(p.stdout)
     duration = float(data["format"].get("duration") or 0)
     if duration <= 0:
         raise WatchError("video has no duration")
-    kinds = {s.get("codec_type") for s in data.get("streams", [])}
-    return duration, "audio" in kinds, "video" in kinds
+    streams = data.get("streams", [])
+    kinds = {s.get("codec_type") for s in streams}
+    v = next((s for s in streams if s.get("codec_type") == "video"), {})
+    num, _, den = str(v.get("avg_frame_rate") or "0/0").partition("/")
+    try:
+        fps = float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):  # "0/0": not reported
+        fps = 0.0
+    fps = fps if math.isfinite(fps) and fps > 0 else 0.0
+    return duration, "audio" in kinds, "video" in kinds, fps, (int(v.get("width") or 0), int(v.get("height") or 0))
 
 
 def resolve_library(arg):
@@ -994,7 +1029,7 @@ def candidate_frames(video, work, interval):
     """Timed candidates: regular samples plus scene changes. Returns [(seconds, path)] sorted by time.
     The scene pass always emits frame 0 (so a static video still produces output) and at most one candidate
     per SCENE_MIN_GAP seconds (so shaky footage cannot flood it)."""
-    scale = "scale=min(1920\\,iw):-2"
+    scale = FRAME_SCALE
     samples = work / "sampled"
     scenes = work / "scenes"
     samples.mkdir()
@@ -1272,18 +1307,19 @@ def frames_by_kind(stretches):
 
 
 def _draw_sheet(tiles, out, tile_size):
-    """One grid image of [(seconds, path)], the time drawn on every tile."""
+    """One grid image of [(seconds, path)], the time drawn on every tile; a tile given as (seconds, path, label) carries
+    that label (lines split by newlines) instead."""
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.load_default(size=18)
     cols = max(1, min(len(tiles), math.ceil(math.sqrt(len(tiles) * 16 / 9))))
     rows = math.ceil(len(tiles) / cols)
     sheet = Image.new("RGB", (cols * tile_size[0], rows * tile_size[1]), "black")
     draw = ImageDraw.Draw(sheet)
-    for i, (seconds, path) in enumerate(tiles):
+    for i, (seconds, path, *own) in enumerate(tiles):
         x, y = (i % cols) * tile_size[0], (i // cols) * tile_size[1]
         with Image.open(path) as im:
             sheet.paste(im.convert("RGB").resize(tile_size), (x, y))
-        label = hms_ms(seconds)
+        label = own[0] if own else hms_ms(seconds)
         box = draw.textbbox((x + 4, y + 4), label, font=font)
         draw.rectangle((box[0] - 3, box[1] - 2, box[2] + 3, box[3] + 2), fill="black")
         draw.text((x + 4, y + 4), label, fill="yellow", font=font)
@@ -1301,6 +1337,209 @@ def make_sheets(frames, frames_dir, sheets_dir, duration):
             tiles = [frames[max(idx, 0)]]
         _draw_sheet([(f["seconds"], frames_dir / f["file"]) for f in tiles],
                     sheets_dir / f"sheet_{minute // 60:02d}h{minute % 60:02d}m.jpg", TILE_SIZE)
+
+
+# ---------- every frame (--every-frame) ----------
+
+def size_text(n):
+    return f"{n / 10**9:.1f} GB" if n >= 10**9 else f"{n / 10**6:.0f} MB"
+
+
+def free_bytes(path):
+    return shutil.disk_usage(path).free
+
+
+def check_floor(path):
+    """Stop the every-frame run when the library drive's free space is under EVERY_STOP_FREE."""
+    free = free_bytes(path)
+    if free < EVERY_STOP_FREE:
+        raise WatchError(f"the every-frame run was stopped: the library drive fell to {size_text(free)} free, under "
+                         f"the {size_text(EVERY_STOP_FREE)} floor; nothing of it was kept")
+
+
+def end_with_this_process(proc):
+    """Put proc in a Windows job object that ends its processes when the job's last handle closes, so a hard kill of
+    this process (End task, taskkill /F without /T) ends ffmpeg too instead of leaving it writing with no floor. Returns
+    a function that closes the job handle, called once ffmpeg has ended. The moment between starting ffmpeg and putting
+    it in the job is not covered. Off Windows nothing changes and a child can outlive a hard kill (the tool is built
+    for Windows)."""
+    if os.name != "nt":
+        return lambda: None
+    import ctypes
+    from ctypes import wintypes
+
+    class Basic(ctypes.Structure):  # JOBOBJECT_BASIC_LIMIT_INFORMATION
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+
+    class Extended(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("BasicLimitInformation", Basic), ("IoInfo", ctypes.c_uint64 * 6),
+                    ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                    ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.CreateJobObjectW.argtypes = (wintypes.LPVOID, wintypes.LPCWSTR)
+    k32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
+    k32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    job = k32.CreateJobObjectW(None, None)
+    info = Extended()
+    info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not (job and k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))  # 9: extended limits
+            and k32.AssignProcessToJobObject(job, int(proc._handle))):  # Popen's own process handle on Windows
+        code = ctypes.get_last_error()
+        if job:
+            k32.CloseHandle(job)
+        raise WatchError(f"ffmpeg could not be tied to this run (Windows error {code}), so the every-frame run stopped")
+    return lambda: k32.CloseHandle(job)
+
+
+def every_frame_estimate(duration, fps, frame_bytes):
+    """The rough cost of an every-frame run: frames from the length and the average frame rate; storage from one
+    frame's size, before identical frames are set aside, with each sheet counted as one frame (a sheet is smaller, so
+    this errs high); the sheets 08 holds when every frame is kept (setting frames aside does not raise the count); and
+    the capture's own time, at least, since the run also repeats the fetch, the transcription and the normal pass."""
+    frames = round(duration * fps)
+    sheets = math.ceil(frames / DROPPED_PER_SHEET)
+    return {"frames": frames, "storage_bytes": round((frames + sheets) * frame_bytes), "sheets": sheets,
+            "seconds_at_least": round(frames * EVERY_SECONDS_PER_FRAME)}
+
+
+def every_frame_frames(video, stage):
+    """Every decoded frame of the video as (seconds, path), yielded as soon as ffmpeg has finished it (the next file
+    exists, or ffmpeg has ended). ffmpeg runs as its own process with -fps_mode passthrough (each decoded frame written
+    once, whatever the frame rate does), the normal pass's scale and quality, and showinfo after the scale; its log goes
+    to a file in the stage, never into memory, and each frame's time is its pts_time line, read before the renumbering.
+    After showinfo the frames are renumbered on a fine time base (settb=AVTB, then setpts=N/FRAME_RATE/TB, one frame
+    apart each): passthrough otherwise rounds each time to the encoder's 1/frame-rate time base, and two frames that
+    land on one tick (0.1 and 0.100065 s at 30 fps) make the JPEG encoder refuse the second and ffmpeg fail, on some
+    runs and not others; and setpts alone, in a stream whose own time base is one frame long (AVI, Y4M), cuts some
+    frames to the tick of the frame before. On AVTB every frame's stamp rises. The library drive's free space is read
+    on every pass: under EVERY_STOP_FREE ffmpeg is stopped and the run fails, and the stage takes the work with it.
+    ffmpeg is tied to this process (end_with_this_process), so a hard kill of the tool ends it too."""
+    raw, log_path = stage / ".every-frame-raw", stage / ".every-frame-ffmpeg.txt"
+    raw.mkdir()
+    with open(log_path, "wb") as err, open(log_path, "rb") as read:
+        proc = subprocess.Popen([need_tool("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-y", *LOCAL_ONLY,
+                                 "-i", str(video), "-an", "-vf", f"{FRAME_SCALE},showinfo,settb=AVTB,setpts=N/FRAME_RATE/TB",
+                                 "-fps_mode", "passthrough", "-q:v", "2", str(raw / "f_%09d.jpg")],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
+        release = None
+        try:
+            release = end_with_this_process(proc)
+            times, buf, n, last_t = [], b"", 1, 0.0
+            while True:
+                check_floor(stage)
+                done = proc.poll() is not None  # read before the log, so a finished ffmpeg's last lines are all there
+                if done and proc.returncode:
+                    break  # ffmpeg failed: its last file may be half written, so no more frames are judged
+                *lines, buf = (buf + read.read()).split(b"\n")
+                for line in lines:
+                    m = SHOWINFO_RE.match(line)
+                    if m:
+                        try:
+                            last_t = float(m.group(1))
+                        except ValueError:  # NOPTS: no time on this frame; it takes the one before (a name collision)
+                            pass
+                        times.append(last_t)
+                path = raw / f"f_{n:09d}.jpg"
+                if path.exists() and (done or (raw / f"f_{n + 1:09d}.jpg").exists()):
+                    if len(times) >= n:
+                        yield times[n - 1], path
+                        times[n - 1] = None  # yielded; the list only grows by a small reference per frame
+                        n += 1
+                        continue
+                    if done:
+                        raise WatchError(f"every-frame mismatch: frame {n} was written with no time line")
+                elif done:
+                    break
+                time.sleep(0.01)
+            if proc.returncode:
+                tail = log_path.read_bytes()[-2000:].decode("utf-8", "replace").strip().splitlines()
+                raise WatchError(f"ffmpeg failed: {(tail[-1] if tail else '')[:300]}")
+            if len(times) != n - 1:
+                raise WatchError(f"every-frame mismatch: {len(times)} frame times for {n - 1} frames")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            if release:
+                release()
+
+
+def set_aside_identical(frames, kept_dir, sheets_dir):
+    """Judge every frame in decode order ([(seconds, path)] or every_frame_frames). A frame that matches the last kept
+    frame (the duplicate test: worst 8x8 block within DUP_BLOCK_THRESHOLD, with no presenter region and no memory of
+    older frames) is set aside: its file is deleted once judged, except the last frame of each run of set-aside frames,
+    held until that run's tile is drawn. Comparing with the last kept frame, not the one just before, keeps a slow
+    fade once the difference has grown. Every other frame is moved to kept_dir under frame_name of its time; a name
+    already taken gets _2, _3 and so on and is recorded. Draws the sheets: the kept frames in time order, at most
+    DROPPED_PER_SHEET a sheet, in sheets_dir; one tile per run (its last frame, labelled with the run's start, end and
+    count) in its set aside folder. Each sheet is named by its first tile. The library drive's floor is read before
+    each sheet is drawn. Returns the record for every-frame.json."""
+    aside_dir = sheets_dir / SET_ASIDE_DIR
+    aside_dir.mkdir()
+    kept, runs, renamed = [], [], []
+    names, sheet_names = (set(), {}), (set(), {})  # the names taken, and the next suffix to try for each base name
+    last = run = held = None
+    pending, decoded = [], 0
+
+    def unique(name, taken):  # remembering the next suffix keeps many frames on one name quick
+        used, nxt = taken
+        base = name[:-4]
+        k = nxt.get(base, 2)
+        while name in used:
+            name, k = f"{base}_{k}.jpg", k + 1
+        nxt[base] = k
+        used.add(name)
+        return name
+
+    def close_run(flush=False):  # the run's held frame becomes a tile; a full sheet is drawn, its tiles' files deleted
+        nonlocal run, held
+        if run is not None:
+            pending.append((run, held))
+            run = held = None
+        if pending and (len(pending) == DROPPED_PER_SHEET or flush):
+            check_floor(sheets_dir)
+            label = "{}\nto {}\n{:,} frame{}"
+            _draw_sheet([(r["start"], p, label.format(hms_ms(max(r["start"], 0)), hms_ms(max(r["end"], 0)), r["count"],
+                                                      "s" * (r["count"] != 1))) for r, p in pending],
+                        aside_dir / unique(frame_name(max(pending[0][0]["start"], 0)), sheet_names), DROPPED_TILE)
+            for _, p in pending:
+                p.unlink()
+            pending.clear()
+
+    for t, path in frames:
+        decoded += 1
+        small = _grey(path)
+        if last is not None and _worst_block(small, last) <= DUP_BLOCK_THRESHOLD:
+            if run is None:
+                run = {"start": round(t, 3), "end": round(t, 3), "count": 0}
+                runs.append(run)
+            run["end"] = round(t, 3)
+            run["count"] += 1
+            if held is not None:
+                held.unlink()
+            held = path
+            continue
+        close_run()
+        name = unique(frame_name(max(t, 0)), names)
+        if name != frame_name(max(t, 0)):
+            renamed.append({"file": name, "seconds": round(t, 3)})
+        os.replace(path, kept_dir / name)
+        kept.append((t, name))
+        last = small
+    close_run(flush=True)  # the last run and any part sheet
+    kept.sort(key=lambda k: k[0])
+    for i in range(0, len(kept), DROPPED_PER_SHEET):
+        tiles = kept[i:i + DROPPED_PER_SHEET]
+        check_floor(sheets_dir)
+        _draw_sheet([(max(t, 0), kept_dir / name) for t, name in tiles], sheets_dir / tiles[0][1], DROPPED_TILE)
+    return {"frames_decoded": decoded, "kept": len(kept), "set_aside": sum(r["count"] for r in runs),
+            "set_aside_runs": runs, "renamed": renamed}
 
 
 # ---------- written outputs ----------
@@ -1476,9 +1715,44 @@ def caption_note(captions, youtube, scores=()):
 
 
 def build_readme(meta, duration, device, has_audio, fallback, has_speech, captions, interval, n_frames, source_kept,
-                 by_kind, scores=(), voice=None, warning=None):
+                 by_kind, scores=(), voice=None, warning=None, estimate=None, every=None, every_exists=False):
     """scores: transcribe's language scores; voice: its voice-filter record (None with no audio stream); warning:
-    text_warning's sentence. The site's title and channel are escaped for Markdown."""
+    text_warning's sentence; estimate: every_frame_estimate's figures (None with no frame rate); every: this run's
+    every-frame counts (None on a normal run); every_exists: the video folder already holds an every-frame capture.
+    The site's title and channel are escaped for Markdown."""
+    if estimate:
+        every_line = (f"\n- Every-frame estimate, each figure rough: about {estimate['frames']:,} frames; about "
+                      f"{size_text(estimate['storage_bytes'])} of storage before identical frames are set aside (camera "
+                      f"footage or a moving presenter picture leaves little set aside); at most about "
+                      f"{estimate['sheets']:,} sheets; at least {hms(estimate['seconds_at_least'])} for the capture, "
+                      f"and an every-frame run (`--every-frame`) also repeats the fetch, the transcription and this "
+                      f"normal pass")
+    else:
+        every_line = "\n- Every-frame estimate: none, the video reports no average frame rate"
+    if every:
+        def count(n, word):
+            return f"{n:,} {word}{'s' * (n != 1)}"
+        every_line += (f"\n- Every frame: captured, every frame of the whole video: "
+                       f"{count(every['frames_decoded'], 'frame')} decoded, {every['kept']:,} kept, "
+                       f"{every['set_aside']:,} set aside as identical to the frame "
+                       f"kept before them, in {count(every['set_aside_runs'], 'run')}; "
+                       f"{size_text(every['storage_bytes'])} stored; {count(every['sheets'], 'sheet')} and "
+                       f"{count(every['set_aside_sheets'], 'set-aside sheet')}"
+                       + (f"; {count(every['renamed'], 'frame')} shared a time name and carry a numbered suffix"
+                          if every["renamed"] else ""))
+    elif every_exists:
+        every_line += (f"\n- Every-frame capture: an earlier run with `--every-frame` made `{EVERY_SWAP[0]}/` and "
+                       f"`{EVERY_SWAP[1]}/` beside this file; this run left them as they were (counts in "
+                       f"`{EVERY_SWAP[0]}/every-frame.json`)")
+    every_parts = "" if not (every or every_exists) else f"""\
+- `{EVERY_SWAP[0]}/`: every frame of the video that differs from the frame kept before it, named by its time (a
+  name two frames share gets `_2`, `_3`); `every-frame.json` gives the frame rate, the frames decoded, kept and set
+  aside, each set-aside run with its start, end and count, and each renamed frame. A set-aside frame's file is not
+  kept.
+- `{EVERY_SWAP[1]}/`: the kept frames in time order, at most {DROPPED_PER_SHEET} tiles a sheet, each sheet named by its
+  first tile; `{SET_ASIDE_DIR}/` holds one tile per set-aside run, its last frame, labelled with the run's start, end
+  and count.
+"""
     kinds = "; ".join(f"{k}: kept {v['kept']}, dropped {v['dropped']}, stretches {v['stretches']}"
                       for k, v in by_kind.items())
     path_note = (f"\nLibrary note: D: was not connected, so this folder was written to the C: fallback and is "
@@ -1532,7 +1806,7 @@ def build_readme(meta, duration, device, has_audio, fallback, has_speech, captio
 - Spoken language: {heard_line(scores)}
 - Leading text: {leading}{warnings}
 - Frames kept: {n_frames} (sampling interval {interval:g} s plus scene changes, near-identical pictures collapsed)
-- Frames by kind: {kinds}
+- Frames by kind: {kinds}{every_line}
 - Known limit: paper or a whiteboard filmed by a camera, a caption or text overlay over a camera picture, a still
   photo or B-roll slide with text, and a held object covering less than about a third of the picture all read as
   people, which keeps only a frame every {PEOPLE_CADENCE:g} s plus cuts and large held objects; what they showed between
@@ -1558,7 +1832,7 @@ def build_readme(meta, duration, device, has_audio, fallback, has_speech, captio
 - `06 dropped frames/`: contact sheets of every frame a thinned stretch (people, or content with a presenter picture)
   dropped, at most {DROPPED_PER_SHEET} tiles a sheet, numbered when a stretch needs more, the time drawn on every
   tile; empty when nothing was thinned.
-- `source/`: {'a copy of the video' if source_kept else 'absent (a linked video is never kept)'}.
+{every_parts}- `source/`: {'a copy of the video' if source_kept else 'absent (a linked video is never kept)'}.
 """
 
 
@@ -1691,8 +1965,9 @@ def find_existing(library, video_id):
     return None
 
 
-def publish(stage, folder):
-    """Swap the staged outputs into the video folder. Any failure restores the earlier outputs (or, when this run
+def publish(stage, folder, names=SWAP):
+    """Swap the staged outputs named in names (SWAP, plus EVERY_SWAP on an every-frame run) into the video folder; an
+    output not named is left exactly as it is. Any failure restores the earlier outputs (or, when this run
     created the folder, removes it), so a failed run never leaves a mix of old and new.
     The earlier outputs wait in a backup folder this run makes with mkdtemp inside the video folder
     (.watch-video-old-<pid>-<random>, outside the stage, which is always deleted). A run deletes only the backup it
@@ -1711,7 +1986,7 @@ def publish(stage, folder):
             pass
         for other in sorted(folder.glob(".watch-video-old-*")):  # ours does not exist yet: these are other runs'
             log(f"warning: left alone {other}; it may hold earlier output of a crashed run, check it by hand")
-        for name in SWAP:
+        for name in names:
             dest = folder / name
             if dest.exists():
                 if backup is None:
@@ -1734,7 +2009,7 @@ def publish(stage, folder):
             remove_any(folder / "05 notes.md")  # a partial file of ours; the check above says nobody else had one
         if src_dir_new:  # a source folder this run made holds only this run's files
             shutil.rmtree(folder / "source", ignore_errors=True)
-        for name in reversed(SWAP):
+        for name in reversed(names):
             try:
                 if name in published:
                     remove_any(folder / name)
@@ -1773,19 +2048,34 @@ def process(args, library, fallback, tmp):
         if not video.is_file():
             raise WatchError(f"file not found: {args.source}")
         meta = local_meta(video)
-    duration, has_audio, has_video = probe(video)
+    duration, has_audio, has_video, fps, (width, height) = probe(video)
     if not has_video:
         raise WatchError("no video stream in this file")
     if is_url and duration > MAX_DURATION_SECONDS:  # the site's reported length may be absent or wrong
         raise WatchError(f"the video is {hms(duration)} long; the cap is {MAX_DURATION_SECONDS // 3600} hours")
     validate_video_id(meta["video_id"])
     log(f"duration {duration:.1f} s, audio stream: {has_audio}")
+    stem = f"{clean(meta['channel'], 40)} - {clean(meta['title'], 80)}" if is_url else clean(meta["title"], 100)
+    folder = find_existing(library, meta["video_id"]) or library / f"{date.today().isoformat()} {stem} [{meta['video_id']}]"
+    have = folder / "source" / video.name  # a local file is copied unless this run's folder already holds it
+    copy_source = not is_url and not (have.exists() and have.stat().st_size == video.stat().st_size)
+    if args.every_frame:  # refused here, before the transcription is spent; the running floor is the protection
+        # sized for either orientation, since ffmpeg turns a rotated picture before the scale: errs high
+        pixels = width * height * min(1.0, 1920 / min(width, height)) ** 2 if width and height else 0
+        frames_need = every_frame_estimate(duration, fps, pixels * EVERY_BYTES_PER_PIXEL)["storage_bytes"]
+        need = frames_need + (video.stat().st_size if copy_source else 0)
+        free = free_bytes(library)
+        if free - need < EVERY_KEEP_FREE:
+            raise WatchError(f"every frame would need about {size_text(need)} and the library drive has "
+                             f"{size_text(free)} free; at least {size_text(EVERY_KEEP_FREE)} must stay free, so the "
+                             f"every-frame run was not started")
+        if not frames_need:
+            log("the video reports no frame rate or picture size, so the every-frame run starts with no size "
+                f"estimate; it stops if the library drive falls under {size_text(EVERY_STOP_FREE)} free")
     if captions:  # the real length is known only now
         captions = {**captions, "cues": fit_cues(captions["cues"], duration)}
         captions = captions if captions["cues"] else None
 
-    stem = f"{clean(meta['channel'], 40)} - {clean(meta['title'], 80)}" if is_url else clean(meta["title"], 100)
-    folder = find_existing(library, meta["video_id"]) or library / f"{date.today().isoformat()} {stem} [{meta['video_id']}]"
     stage = library / f"{STAGE_PREFIX}{os.getpid()}"
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir()
@@ -1819,6 +2109,8 @@ def process(args, library, fallback, tmp):
         log("extracting frames")
         interval = sample_interval(duration)
         cands = candidate_frames(video, tmp, interval)
+        samples = [p.stat().st_size for p in (tmp / "sampled").glob("s_*.jpg")]  # evenly spaced, same scale and quality
+        estimate = every_frame_estimate(duration, fps, sum(samples) / len(samples)) if fps and samples else None
         frames, stretches = pick_frames(cands, fdir, ddir, duration)
         if not frames:
             raise WatchError("no frames could be extracted")
@@ -1827,12 +2119,27 @@ def process(args, library, fallback, tmp):
                                                      "frames": frames}, indent=2))
         make_sheets(frames, fdir, sdir, duration)
 
+        every = None
+        if args.every_frame:
+            log("capturing every frame")
+            edir, esdir = stage / EVERY_SWAP[0], stage / EVERY_SWAP[1]
+            edir.mkdir()
+            esdir.mkdir()
+            started = time.monotonic()
+            with contextlib.closing(every_frame_frames(video, stage)) as all_frames:  # closed at once on an error
+                record = set_aside_identical(all_frames, edir, esdir)
+            write_text(edir / "every-frame.json", json.dumps({"frame_rate": round(fps, 3), **record}, indent=2))
+            every = {**{k: record[k] for k in ("frames_decoded", "kept", "set_aside")},
+                     "set_aside_runs": len(record["set_aside_runs"]), "renamed": len(record["renamed"]),
+                     "storage_bytes": sum(p.stat().st_size for d in (edir, esdir) for p in d.rglob("*") if p.is_file()),
+                     "sheets": sum(1 for _ in esdir.glob("*.jpg")),
+                     "set_aside_sheets": sum(1 for _ in (esdir / SET_ASIDE_DIR).glob("*.jpg"))}
+            log(f"every frame captured in {time.monotonic() - started:.0f} s")
+
         source_kept = not is_url  # a linked video is never kept; a local file always is
-        if source_kept:
-            have = folder / "source" / video.name
-            if not (have.exists() and have.stat().st_size == video.stat().st_size):
-                (stage / "source").mkdir()
-                shutil.copy2(video, stage / "source" / video.name)
+        if copy_source:
+            (stage / "source").mkdir()
+            shutil.copy2(video, stage / "source" / video.name)
         description, chapters = description_parts(meta)
         tags = meta.get("tags") or []
         write_text(stage / "00 description.md", build_description(description, chapters, tags))
@@ -1842,8 +2149,9 @@ def process(args, library, fallback, tmp):
                                                       captions, scores))
         write_text(stage / "00 README.md", build_readme(meta, duration, device, has_audio, fallback, has_speech,
                                                         captions, interval, len(frames), source_kept, by_kind,
-                                                        scores, voice if has_audio else None, warning))
-        publish(stage, folder)
+                                                        scores, voice if has_audio else None, warning, estimate, every,
+                                                        (folder / EVERY_SWAP[0]).is_dir()))
+        publish(stage, folder, SWAP + EVERY_SWAP if every else SWAP)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
         if stage.exists():
@@ -1864,7 +2172,8 @@ def process(args, library, fallback, tmp):
             "index_text": "uploader" if lead == "uploader" else "transcript" if has_speech else "none",
             **voice, "transcript_lines": len(segments), "caption_lines": len(captions["cues"]) if captions else 0,
             "caption_language": captions["language"] if captions else None,
-            "text_warning": warning, "language_warning": language_warning}
+            "text_warning": warning, "language_warning": language_warning,
+            "every_frame_estimate": estimate, "every_frame": every}
 
 
 def main(argv=None):
@@ -1879,6 +2188,11 @@ def main(argv=None):
     ap.add_argument("--system-certs", action="store_true",
                     help="trust the Windows certificate store instead of certifi's list (for a network with its "
                          "own certificates); certificates are verified either way")
+    ap.add_argument("--every-frame", action="store_true",
+                    help="after the normal pass, capture every frame of the whole video into 07 every frame, a frame "
+                         "identical to the one kept before it set aside and its run recorded, with contact sheets in "
+                         "08 every frame sheets; a normal run's summary gives the rough cost first; refused unless the "
+                         "library drive keeps 10 GB free, stopped under 5 GB")
     args = ap.parse_args(argv)
     library, fallback = resolve_library(args.library)
     sweep_stale(tempfile.gettempdir(), "watch-video-*")  # a killed earlier run may have left a video here
