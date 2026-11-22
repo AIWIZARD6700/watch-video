@@ -163,10 +163,16 @@ Assumptions (named here so nobody has to dig):
   select keeps the first source frame of each slot of 1/R seconds and an empty slot gives nothing (never the fps
   filter, which names frames at grid times and copies them). A trim 2 s past END only ends the decode early. Identical
   frames are set aside as above, into 09 stretch <start> to <end> at <rate> (frames, sheets, stretch.json), one folder
-  per stretch and rate, swapped in alone; the same stretch at the same rate replaces only its own folder. The start
-  check counts the stretch's seconds times min(R, the frame rate) and the same floors apply. Known limits: the capture
-  still decodes the video from its start, so a late stretch takes longer than an early one of the same length; a frame
-  with no timestamp is not in a stretch, though a whole capture keeps it.
+  per stretch and rate, swapped in alone; the same stretch at the same rate replaces only its own folder. Its kept
+  frames go on sheets of STRETCH_PER_SHEET tiles of STRETCH_TILE in a fixed grid of STRETCH_COLUMNS columns (a part
+  sheet is as wide as a full one), each time in a STRETCH_STRIP px strip under its picture; its set-aside sheets are
+  drawn as an every-frame run's. The start check counts the stretch's seconds times min(R, the frame rate), each sheet
+  at a full sheet's pixels with its strips, and the same floors apply. The figure is rough: high for ordinary footage,
+  since a frame is counted at about twice what frames measured on the one video checked, while sheets of very busy
+  pictures were measured at more than twice their counted size. The capture's seconds, from its start to the end of
+  set_aside_identical, are capture_seconds in stretch.json and the summary. Known limits: the capture still decodes
+  the video from its start, so a late stretch takes longer than an early one of the same length; a frame with no
+  timestamp is not in a stretch, though a whole capture keeps it.
 - A video whose first frame does not start at t=0 is not offset-corrected.
 - Certificates are always verified, against the Mozilla root list from certifi; --system-certs trusts the Windows
   certificate store instead (yt-dlp's no-certifi), for a network with its own certificates.
@@ -262,6 +268,12 @@ SWAP = ("00 README.md", "01 transcript", "02 frames", "03 sheets", "04 index.md"
 DROPPED_DIR = SWAP[-1]  # 05 is the agent's notes file
 EVERY_SWAP = ("07 every frame", "08 every frame sheets")  # swapped in only by an every-frame run, so never in SWAP
 STRETCH_DIR = "09 stretch "  # + "<start> to <end> at <rate>": one folder per stretch and rate, swapped in by its own run
+# a stretch's kept-frame sheets, read by the start check and capture_stretch: a full sheet is 2400 px wide, under the
+# 2576 px one reader showed images at, so a tile arrives larger than a hand-made 640x360 tile did there (about 430 px)
+STRETCH_TILE = (480, 270)
+STRETCH_COLUMNS = 5  # a fixed grid: a part sheet is as wide as a full one, its unused cells black
+STRETCH_PER_SHEET = 15
+STRETCH_STRIP = 26  # px of black under each picture carrying its time, so nothing is drawn on the picture
 STRETCH_NAME_RE = re.compile(r"09 stretch \d{2,}h\d\dm\d\ds\d{3} to (?:\d{2,}h\d\dm\d\ds\d{3}|end) "
                              r"at (?:every frame|\d+(?:\.\d{1,3})? fps)", re.ASCII)
 TIME_FORMS = [re.compile(p + r"(?:\.(\d{1,3}))?", re.ASCII) for p in (r"(\d+)", r"(\d{1,2}):(\d\d)", r"(\d+):(\d\d):(\d\d)")]
@@ -1340,23 +1352,27 @@ def frames_by_kind(stretches):
     return out
 
 
-def _draw_sheet(tiles, out, tile_size):
+def _draw_sheet(tiles, out, tile_size, cols=None, strip=0):
     """One grid image of [(seconds, path)], the time drawn on every tile; a tile given as (seconds, path, label) carries
-    that label (lines split by newlines) instead."""
+    that label (lines split by newlines) instead. cols fixes the grid's columns, so every sheet is that wide; with a
+    strip, the label sits in a black strip that many px high under each picture, and nothing is drawn on the picture."""
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.load_default(size=18)
-    cols = max(1, min(len(tiles), math.ceil(math.sqrt(len(tiles) * 16 / 9))))
+    cols = cols or max(1, min(len(tiles), math.ceil(math.sqrt(len(tiles) * 16 / 9))))
     rows = math.ceil(len(tiles) / cols)
-    sheet = Image.new("RGB", (cols * tile_size[0], rows * tile_size[1]), "black")
+    cell = (tile_size[0], tile_size[1] + strip)
+    sheet = Image.new("RGB", (cols * cell[0], rows * cell[1]), "black")
     draw = ImageDraw.Draw(sheet)
     for i, (seconds, path, *own) in enumerate(tiles):
-        x, y = (i % cols) * tile_size[0], (i // cols) * tile_size[1]
+        x, y = (i % cols) * cell[0], (i // cols) * cell[1]
         with Image.open(path) as im:
             sheet.paste(im.convert("RGB").resize(tile_size), (x, y))
         label = own[0] if own else hms_ms(seconds)
-        box = draw.textbbox((x + 4, y + 4), label, font=font)
-        draw.rectangle((box[0] - 3, box[1] - 2, box[2] + 3, box[3] + 2), fill="black")
-        draw.text((x + 4, y + 4), label, fill="yellow", font=font)
+        at = (x + 4, y + tile_size[1] + 5) if strip else (x + 4, y + 4)
+        if not strip:  # on the picture, a black box behind the label
+            box = draw.textbbox(at, label, font=font)
+            draw.rectangle((box[0] - 3, box[1] - 2, box[2] + 3, box[3] + 2), fill="black")
+        draw.text(at, label, fill="yellow", font=font)
     sheet.save(out, quality=85)
 
 
@@ -1431,14 +1447,17 @@ def end_with_this_process(proc):
     return lambda: k32.CloseHandle(job)
 
 
-def every_frame_estimate(duration, fps, frame_bytes):
+def every_frame_estimate(duration, fps, frame_bytes, per_sheet=DROPPED_PER_SHEET, sheet_bytes=None):
     """The rough cost of an every-frame run: frames from the length and the average frame rate; storage from one
     frame's size, before identical frames are set aside, with each sheet counted as one frame (a sheet is smaller, so
-    this errs high); the sheets 08 holds when every frame is kept (setting frames aside does not raise the count); and
-    the capture's own time, at least, since the run also repeats the fetch, the transcription and the normal pass."""
+    this errs high) unless sheet_bytes gives a sheet's own size; the sheets when every frame is kept, per_sheet a sheet
+    (setting frames aside does not raise the count); and the capture's own time, at least, since the run also repeats
+    the fetch, the transcription and the normal pass."""
     frames = round(duration * fps)
-    sheets = math.ceil(frames / DROPPED_PER_SHEET)
-    return {"frames": frames, "storage_bytes": round((frames + sheets) * frame_bytes), "sheets": sheets,
+    sheets = math.ceil(frames / per_sheet)
+    storage = (round((frames + sheets) * frame_bytes) if sheet_bytes is None
+               else round(frames * frame_bytes + sheets * sheet_bytes))
+    return {"frames": frames, "storage_bytes": storage, "sheets": sheets,
             "seconds_at_least": round(frames * EVERY_SECONDS_PER_FRAME)}
 
 
@@ -1576,16 +1595,19 @@ def every_frame_frames(video, stage, start=None, end=None, rate=None):
                 release()
 
 
-def set_aside_identical(frames, kept_dir, sheets_dir):
+def set_aside_identical(frames, kept_dir, sheets_dir, tile=DROPPED_TILE, per_sheet=DROPPED_PER_SHEET, cols=None,
+                        strip=0):
     """Judge every frame in decode order ([(seconds, path)] or every_frame_frames). A frame that matches the last kept
     frame (the duplicate test: worst 8x8 block within DUP_BLOCK_THRESHOLD, with no presenter region and no memory of
     older frames) is set aside: its file is deleted once judged, except the last frame of each run of set-aside frames,
     held until that run's tile is drawn. Comparing with the last kept frame, not the one just before, keeps a slow
     fade once the difference has grown. Every other frame is moved to kept_dir under frame_name of its time; a name
     already taken gets _2, _3 and so on and is recorded. Draws the sheets: the kept frames in time order, at most
-    DROPPED_PER_SHEET a sheet, in sheets_dir; one tile per run (its last frame, labelled with the run's start, end and
-    count) in its set aside folder. Each sheet is named by its first tile. The library drive's floor is read before
-    each sheet is drawn. Returns the record for every-frame.json."""
+    per_sheet a sheet in sheets_dir, laid out by tile, cols and strip as _draw_sheet takes them (an every-frame run
+    keeps the defaults, a stretch passes its STRETCH_ layout); one tile per run (its last frame, labelled with the
+    run's start, end and count) in its set aside folder, always DROPPED_PER_SHEET tiles of DROPPED_TILE a sheet. Each
+    sheet is named by its first tile. The library drive's floor is read before each sheet is drawn. Returns the record
+    for every-frame.json."""
     aside_dir = sheets_dir / SET_ASIDE_DIR
     aside_dir.mkdir()
     kept, runs, renamed = [], [], []
@@ -1640,10 +1662,10 @@ def set_aside_identical(frames, kept_dir, sheets_dir):
         last = small
     close_run(flush=True)  # the last run and any part sheet
     kept.sort(key=lambda k: k[0])
-    for i in range(0, len(kept), DROPPED_PER_SHEET):
-        tiles = kept[i:i + DROPPED_PER_SHEET]
+    for i in range(0, len(kept), per_sheet):
+        tiles = kept[i:i + per_sheet]
         check_floor(sheets_dir)
-        _draw_sheet([(max(t, 0), kept_dir / name) for t, name in tiles], sheets_dir / tiles[0][1], DROPPED_TILE)
+        _draw_sheet([(max(t, 0), kept_dir / name) for t, name in tiles], sheets_dir / tiles[0][1], tile, cols, strip)
     return {"frames_decoded": decoded, "kept": len(kept), "set_aside": sum(r["count"] for r in runs),
             "set_aside_runs": runs, "renamed": renamed}
 
@@ -2155,16 +2177,19 @@ def capture_stretch(video, folder, stage, stretch, fps, duration, meta, expected
     fdir, sdir = out / "frames", out / "sheets"
     fdir.mkdir(parents=True)
     sdir.mkdir()
-    sized = (f"sized at about {size_text(expected['storage_bytes'])} before identical frames are set aside"
-             if expected["storage_bytes"] else "with no size estimate")
-    log(f"capturing the stretch: about {expected['frames']:,} frames expected, {sized}")
+    sized = (f"; the drive was checked for about {size_text(expected['storage_bytes'])}, a rough estimate, high for "
+             f"ordinary footage (frames are usually smaller, and identical ones are set aside)"
+             if expected["storage_bytes"] else ", with no size estimate")
+    log(f"capturing the stretch: about {expected['frames']:,} frames expected{sized}")
     started = time.monotonic()
     # an END past the length stays a finite bound, held to the length plus the pad: a huge one would reach trim, which
     # ffmpeg refuses as too large, and a file that reports a short length must not run past what the guard sized
     end = None if stretch["end"] is None else min(stretch["end"], duration + STRETCH_DECODE_PAD)
     frames = every_frame_frames(video, stage, stretch["start"], end, stretch["rate"])
     with contextlib.closing(frames):  # closed at once on an error, which stops ffmpeg
-        record = set_aside_identical(frames, fdir, sdir)
+        record = set_aside_identical(frames, fdir, sdir, STRETCH_TILE, STRETCH_PER_SHEET, STRETCH_COLUMNS,
+                                     STRETCH_STRIP)
+        capture_seconds = round(time.monotonic() - started)  # the capture alone, never the publish
     used = {"start": stretch["start"], "end": stretch["end"], "rate": stretch["rate"] or "every"}
     if used["end"] is None:  # the word end: the last frame's time, kept or set aside, is the end used
         used["end"] = max([r["end"] for r in record["set_aside_runs"]]
@@ -2172,15 +2197,16 @@ def capture_stretch(video, folder, stage, stretch, fps, duration, meta, expected
     write_text(out / "stretch.json", json.dumps({
         "asked": stretch["asked"], "used": used,
         "frame_rate": round(fps, 3), "frames_captured": record["frames_decoded"], "kept": record["kept"],
-        "set_aside": record["set_aside"], "set_aside_runs": record["set_aside_runs"], "renamed": record["renamed"]},
-        indent=2))
+        "set_aside": record["set_aside"], "set_aside_runs": record["set_aside_runs"], "renamed": record["renamed"],
+        "capture_seconds": capture_seconds}, indent=2))
     counts = {"frames_captured": record["frames_decoded"], "kept": record["kept"], "set_aside": record["set_aside"],
               "runs": len(record["set_aside_runs"]), "renamed": len(record["renamed"]),
               "storage_bytes": sum(p.stat().st_size for p in out.rglob("*") if p.is_file()),
               "sheets": sum(1 for _ in sdir.glob("*.jpg")),
-              "set_aside_sheets": sum(1 for _ in (sdir / SET_ASIDE_DIR).glob("*.jpg"))}
+              "set_aside_sheets": sum(1 for _ in (sdir / SET_ASIDE_DIR).glob("*.jpg")),
+              "capture_seconds": capture_seconds}
     publish(stage, folder, (stretch["name"],), notes=False)
-    log(f"stretch captured in {time.monotonic() - started:.0f} s")
+    log(f"stretch captured in {capture_seconds} s")
     return {"folder": str(folder), "title": meta["title"], "video_id": meta["video_id"],
             "duration_seconds": round(duration, 3),
             "stretch": {"folder": stretch["name"], **used, **counts}}
@@ -2252,7 +2278,13 @@ def process(args, library, fallback, tmp):
     if args.every_frame or stretch:  # refused here, before the transcription is spent; the running floor protects
         # sized for either orientation, since ffmpeg turns a rotated picture before the scale: errs high
         pixels = width * height * min(1.0, 1920 / min(width, height)) ** 2 if width and height else 0
-        expected = every_frame_estimate(seconds, per_second, pixels * EVERY_BYTES_PER_PIXEL)
+        if stretch:  # its sheets as they will be: a full sheet's pixels, the strip included, at the same bytes a pixel
+            sheet_pixels = (STRETCH_COLUMNS * STRETCH_TILE[0] * math.ceil(STRETCH_PER_SHEET / STRETCH_COLUMNS)
+                            * (STRETCH_TILE[1] + STRETCH_STRIP)) if pixels else 0
+            expected = every_frame_estimate(seconds, per_second, pixels * EVERY_BYTES_PER_PIXEL, STRETCH_PER_SHEET,
+                                            sheet_pixels * EVERY_BYTES_PER_PIXEL)
+        else:
+            expected = every_frame_estimate(seconds, per_second, pixels * EVERY_BYTES_PER_PIXEL)
         need = expected["storage_bytes"] + (video.stat().st_size if copy_source else 0)
         free = free_bytes(library)
         if free - need < EVERY_KEEP_FREE:

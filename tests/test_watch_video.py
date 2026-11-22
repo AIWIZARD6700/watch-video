@@ -3824,6 +3824,114 @@ class StretchTest(unittest.TestCase):
         self.assertEqual(tree_snapshot(self.folder), before, "the earlier copy of the stretch is back")
         self.assertEqual(sorted(p.name for p in self.lib.iterdir()), [self.folder.name])
 
+    def stretch_sheets(self, pictures):
+        """set_aside_identical with the layout capture_stretch passes, on pictures 0.1 s apart: (sheets, set-aside
+        sheets), each a sorted list of paths."""
+        d = fresh("stretch-sheets")
+        raw, kept, sheets = d / "raw", d / "frames", d / "sheets"
+        for f in (raw, kept, sheets):
+            f.mkdir()
+        frames = []
+        for i, im in enumerate(pictures):
+            im.save(raw / f"f_{i:09d}.jpg", quality=95)
+            frames.append((i / 10, raw / f"f_{i:09d}.jpg"))
+        wv.set_aside_identical(frames, kept, sheets, wv.STRETCH_TILE, wv.STRETCH_PER_SHEET, wv.STRETCH_COLUMNS,
+                               wv.STRETCH_STRIP)
+        return sorted(sheets.glob("*.jpg")), sorted((sheets / wv.SET_ASIDE_DIR).glob("*.jpg"))
+
+    def test_a_stretchs_sheets_are_a_fixed_grid_and_a_part_sheet_is_full_width(self):
+        self.assertEqual((wv.STRETCH_TILE, wv.STRETCH_COLUMNS, wv.STRETCH_PER_SHEET, wv.STRETCH_STRIP),
+                         ((480, 270), 5, 15, 26), "the owner's choice H1, with the strip of H2")
+        cell = (wv.STRETCH_TILE[0], wv.STRETCH_TILE[1] + wv.STRETCH_STRIP)
+        # 17 different pictures, each shown twice: 17 kept (a full sheet of 15 and a part sheet of 2), 17 runs set aside
+        sheets, aside = self.stretch_sheets([box(12 * i) for i in range(17) for _ in range(2)])
+        sizes = []
+        for p in sheets:
+            with Image.open(p) as im:
+                sizes.append(im.size)
+        self.assertEqual(sizes, [(5 * cell[0], 3 * cell[1]), (5 * cell[0], cell[1])])
+        self.assertEqual(len(aside), 1)
+        with Image.open(aside[0]) as im:  # the set-aside sheet as before: 17 tiles in 6 columns of DROPPED_TILE
+            self.assertEqual(im.size, (6 * wv.DROPPED_TILE[0], 3 * wv.DROPPED_TILE[1]))
+        with Image.open(self.folder / self.a_name / "sheets" / sorted(p.name for p in (
+                self.folder / self.a_name / "sheets").glob("*.jpg"))[0]) as im:  # through the command line
+            self.assertEqual(im.size, (5 * cell[0], math.ceil(self.a["stretch"]["kept"] / 5) * cell[1]))
+
+    def test_a_stretchs_time_sits_under_the_picture_not_on_it(self):
+        picture = Image.merge("RGB", [Image.linear_gradient("L").rotate(r).resize((320, 180)) for r in (0, 90, 180)])
+        sheets, _ = self.stretch_sheets([picture])
+        w, h = wv.STRETCH_TILE
+        with Image.open(sheets[0]) as im:
+            sheet = np.asarray(im.convert("RGB"), dtype=float)
+        frame = np.asarray(picture.resize(wv.STRETCH_TILE), dtype=float)
+        # where the label used to sit, a black box from (1, 2) about 120 px wide and 20 px high
+        self.assertLess(np.abs(sheet[:30, :140] - frame[:30, :140]).mean(), 3)
+        self.assertEqual(sheet.shape[:2], (h + wv.STRETCH_STRIP, wv.STRETCH_COLUMNS * w))
+        self.assertGreater(sheet[h:h + wv.STRETCH_STRIP, :w].max(), 100, "the strip carries the time")
+
+    def test_the_normal_and_every_frame_sheets_keep_their_layout(self):
+        # the normal run's one sheet: every kept frame of the 12 s clip, tiles of TILE_SIZE in the 16:9 grid
+        n = len(json.loads((self.folder / "02 frames" / "frames.json").read_text("utf-8"))["frames"])
+        cols = max(1, min(n, math.ceil(math.sqrt(n * 16 / 9))))
+        with Image.open(self.folder / "03 sheets" / "sheet_00h00m.jpg") as im:
+            self.assertEqual(im.size, (cols * wv.TILE_SIZE[0], math.ceil(n / cols) * wv.TILE_SIZE[1]))
+        # an every-frame run's sheets: set_aside_identical with its defaults, 20 tiles of DROPPED_TILE in 6 columns
+        d = fresh("every-sheets")
+        raw, kept, sheets = d / "raw", d / "07", d / "08"
+        for f in (raw, kept, sheets):
+            f.mkdir()
+        frames = []
+        for i in range(21):
+            box(12 * i).save(raw / f"f_{i:09d}.jpg", quality=95)
+            frames.append((i / 10, raw / f"f_{i:09d}.jpg"))
+        wv.set_aside_identical(frames, kept, sheets)
+        sizes = []
+        for p in sorted(sheets.glob("*.jpg")):
+            with Image.open(p) as im:
+                sizes.append(im.size)
+        self.assertEqual(sizes, [(6 * wv.DROPPED_TILE[0], 4 * wv.DROPPED_TILE[1]), wv.DROPPED_TILE])
+
+    def test_the_start_check_sizes_a_stretchs_sheets_as_they_will_be(self):
+        duration, _, _, fps, (w, h) = wv.probe(self.video)
+        frame_bytes = w * h * min(1.0, 1920 / min(w, h)) ** 2 * wv.EVERY_BYTES_PER_PIXEL
+        # at the clip's 30 fps: 60 frames, which is 4 sheets at 15 a sheet and 3 at 20, so the sheet count is tested
+        frames = round((3 - 1.01) * min(1000, fps))
+        sheet = (wv.STRETCH_COLUMNS * wv.STRETCH_TILE[0] * math.ceil(wv.STRETCH_PER_SHEET / wv.STRETCH_COLUMNS)
+                 * (wv.STRETCH_TILE[1] + wv.STRETCH_STRIP))
+        need = round(frames * frame_bytes + math.ceil(frames / wv.STRETCH_PER_SHEET) * sheet * wv.EVERY_BYTES_PER_PIXEL)
+        self.assertEqual(need, 60 * 320 * 180 // 4 + 4 * 2400 * 888 // 4,
+                         "60 frames of 320x180 and four full 2400x888 sheets")
+        before = tree_snapshot(self.folder)
+        with mock.patch.object(wv, "free_bytes", return_value=wv.EVERY_KEEP_FREE + need - 1):
+            code, out, err = self.stretch(self.lib, "1.01", "3", "--rate", "1000")
+        self.assertEqual(code, 1, err)
+        self.assertIn("so the capture was not started", err)
+        self.assertEqual(tree_snapshot(self.folder), before)
+        with mock.patch.object(wv, "free_bytes", return_value=wv.EVERY_KEEP_FREE + need):
+            code, out, err = self.stretch(self.lib, "1.01", "3", "--rate", "1000")
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"the drive was checked for about {wv.size_text(need)}, a rough estimate", err)
+
+    def test_the_size_line_says_what_its_figure_is_and_the_capture_seconds_agree(self):
+        real = wv.publish
+
+        def slow(*a, **k):  # a publish that takes 3 s, which the capture's seconds must not count
+            time.sleep(3)
+            return real(*a, **k)
+        with mock.patch.object(wv, "publish", slow):
+            code, out, err = self.stretch(self.lib, "2", "4", "--rate", "2")
+        self.assertEqual(code, 0, err)
+        self.assertIn("capturing the stretch: about 4 frames expected; the drive was checked for about ", err)
+        self.assertIn(", a rough estimate, high for ordinary footage (frames are usually smaller, and identical ones are "
+                      "set aside)\n", err)
+        self.assertNotIn("sized at about", err)
+        s = json.loads(out.strip().splitlines()[-1])["stretch"]
+        seconds = json.loads((self.folder / s["folder"] / "stretch.json").read_text("utf-8"))["capture_seconds"]
+        self.assertIs(type(seconds), int)
+        self.assertEqual(s["capture_seconds"], seconds)
+        self.assertEqual(re.findall(r"^stretch captured in (\d+) s$", err, re.M), [str(seconds)])
+        self.assertLess(seconds, 3, "the publish is not counted")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

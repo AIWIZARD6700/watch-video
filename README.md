@@ -25,7 +25,7 @@ Everything runs on your own machine. A downloaded video file is deleted when the
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
 | `make_brief.py` | Turns the agent's brief page into the file a reader gets: a PDF (printed by Microsoft Edge) or a Word document. |
-| `tests\` | 230 tests for the tool, run against five small generated test videos that ship with them, and 18 for `make_brief.py`. |
+| `tests\` | 235 tests for the tool, run against five small generated test videos that ship with them, and 18 for `make_brief.py`. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
@@ -87,7 +87,7 @@ A ZIP is a snapshot. To get a later fix, download it again, unzip over the same 
 
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. Running setup again is safe.
 
-A passing test run of the tool ends with `Ran 230 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped. The brief script's run ends with `Ran 18 tests` and `OK` (its four tests that run Microsoft Edge are skipped, and say why, on a machine without it).
+A passing test run of the tool ends with `Ran 235 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped. The brief script's run ends with `Ran 18 tests` and `OK` (its four tests that run Microsoft Edge are skipped, and say why, on a machine without it).
 
 ## Use
 
@@ -123,7 +123,7 @@ After any change to `watch_video.py`, run the tests before using it again.
 - Proven by eye on short screen-recording videos with a presenter. Unproven on videos over 15 minutes, two-person podcasts, and drawing-heavy videos.
 - A caption, a whiteboard or a small held object over a talking head can be missed by the kept frames. Nothing is thrown away unseen: dropped frames are on their own contact sheets.
 - Every frame (`--every-frame`) is captured only when the library drive would keep 10 GB free, and stops under 5 GB. A run killed during it leaves its working folder (`.watch-video-stage-<number>` in the library), which may be large, until a later run deletes it after 3 hours.
-- A stretch (`--stretch START END --rate R`) captures one part of a video into its own `09 stretch ...` folder, at a rate or every frame, under the same disk guards. It needs the folder a normal run made, and it fetches a link again but transcribes nothing again. Its capture still decodes the video from its start, so a late stretch takes longer than an early one. A run whose deepest path would pass 259 characters is refused before anything is downloaded.
+- A stretch (`--stretch START END --rate R`) captures one part of a video into its own `09 stretch ...` folder, at a rate or every frame, under the same disk guards. It needs the folder a normal run made, and it fetches a link again but transcribes nothing again. Its kept frames go on sheets of 15 tiles of 480x270 in 5 columns, each time in a strip under its picture; the disk check counts every sheet at its full size, a rough estimate that is high for ordinary footage (sheets of very busy pictures can pass it). Its capture still decodes the video from its start, so a late stretch takes longer than an early one; the capture's seconds are `capture_seconds` in its `stretch.json` and the summary. A run whose deepest path would pass 259 characters is refused before anything is downloaded.
 - The Codex skill is the same text as the Claude one and is less proven in practice.
 - Downloading from YouTube is restricted by YouTube's terms, and many other sites have terms of their own. This tool is for private study: it keeps the video file only for the length of the run and the tool itself sends nothing anywhere.
 
