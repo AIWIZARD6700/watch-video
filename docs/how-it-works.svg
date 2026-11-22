@@ -24,7 +24,7 @@
   <text x="296" y="160" font-size="15" fill="#374151">Still frames, named by their time</text>
   <text x="296" y="186" font-size="15" fill="#374151">One contact sheet per minute</text>
   <text x="296" y="212" font-size="15" fill="#374151">An index lining words up with frames</text>
-  <text x="296" y="238" font-size="15" fill="#374151">The uploader's description and chapters</text>
+  <text x="296" y="238" font-size="15" fill="#374151">Description, chapters, tags, first comments</text>
 
   <line x1="612" y1="165" x2="648" y2="165" stroke="#4b5563" stroke-width="2" marker-end="url(#a)"/>
 

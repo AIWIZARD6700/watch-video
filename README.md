@@ -17,7 +17,7 @@ Works with Claude Code and Codex on Windows.
 
 ## How it works
 
-An agent cannot play video. This tool turns one video link or one local video file into a folder holding a transcript with a time on every word, still frames named by the moment they appeared, one contact sheet per minute, and an index lining the two up. The agent reads the words, looks at what was on screen while they were spoken, and checks one against the other.
+An agent cannot play video. This tool turns one video link or one local video file into a folder holding a transcript with a time on every word, still frames named by the moment they appeared, one contact sheet per minute, and an index lining the two up. From a link it also keeps the view and like counts and the tags the site reports, and, for a YouTube video, the pinned comment and the next ten top comments; asking for the comments makes extra requests to YouTube. The agent reads the words, looks at what was on screen while they were spoken, and checks one against the other.
 
 Everything runs on your own machine. A downloaded video file is deleted when the run ends.
 
