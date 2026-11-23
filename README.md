@@ -19,19 +19,171 @@ Works with Claude Code and Codex on Windows.
 
 An agent cannot play video. This tool turns one video link or one local video file into a folder holding a transcript with a time on every word, still frames named by the moment they appeared, one contact sheet per minute, and an index lining the two up. From a link it also keeps the view and like counts and the tags the site reports, and, for a YouTube video, the pinned comment and the next ten top comments; asking for the comments makes extra requests to YouTube. The agent reads the words, looks at what was on screen while they were spoken, and checks one against the other.
 
-Everything runs on your own machine. A downloaded video file is deleted when the run ends.
+The tool runs on your own machine and sends no audio, frame or text to any service. Your agent then reads the folder the way it reads any of your files. A downloaded video file is deleted when the run ends.
 
 | In this repository | What it is |
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
 | `make_brief.py` | Turns the agent's brief page into the file a reader gets: a PDF (printed by Microsoft Edge) or a Word document. |
-| `tests\` | 235 tests for the tool, run against five small generated test videos that ship with them, and 18 for `make_brief.py`. |
+| `tests\` | 235 tests for the tool, run against five small generated test files that ship with them (four videos and one audio-only file), and 18 for `make_brief.py`. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
 | `skill\MODEL-LEARNING.md` | How the agent writes a ledger when the user wants a model to learn a craft from a video (Model learning). Setup installs it beside the skill. |
 | `learning\` | The study workflow: the agent's standing instructions and the note templates. |
 | `docs\BUILD-OUTLINE.md` | The whole design explained in plain terms, including where it goes wrong. Read this to understand it. |
+
+## What it does, in full
+
+An agent cannot play video. watch-video turns each video into a folder of timed words and still frames, on your machine, and the agent reads that folder. You can ask for five things:
+
+- **Watch a video.** One link or one local file becomes one folder. See [What a run makes](#what-a-run-makes) and [How the tool chooses frames](#how-the-tool-chooses-frames). The agent's reading is in [How the agent reads it](#how-the-agent-reads-it).
+- **Look closer.** Every frame of the whole video, or one stretch of it at a rate you choose. See [Looking closer](#looking-closer-every-frame-and-a-stretch).
+- **Make a brief.** A PDF or Word document for a reader, built from one video or several. See [Briefs](#briefs).
+- **Model learning.** A ledger of the craft a video teaches, written for a model to learn from. See [Model learning](#model-learning).
+- **Study.** A learning folder where the agent argues each lesson through with you before it changes how your agents work. Start it as shown in [Use](#use).
+
+## What a run makes
+
+A run writes one folder for each video into the library. The library is `D:\Video Library` by default. When there is no D: drive, it is `Video Library` in your home folder, and the summary says so (`library_fallback`). Use `--library` to choose another folder.
+
+A link's folder is named for the day it was pulled, the channel, the title and the video's id in square brackets. A YouTube video keeps its eleven character id. Other sites give an id that starts with `x-` and has sixteen hex characters. A local file's folder is named for the day, the file's name and an eight character hash of the file.
+
+Each folder holds these, file by file and folder by folder:
+
+- `00 README.md`: the run's report. It gives the title, the link, the posted date, the date pulled, the spoken language, the every-frame estimate and the known limits.
+- `00 description.md`: the description the uploader wrote, with its chapters and tags.
+- `00 comments.md`: the comments the tool fetched. Only YouTube has comments. On any other site, or for a local file, the file says why there are none.
+- `01 transcript\`: `transcript.json` has every spoken line with its start and end time, and a start and end time on every word. It also gives the language, its score and the three top languages heard. `transcript.txt` has one timed line for each spoken line. `captions.txt` appears when the site has a usable caption track, with one timed line for each cue.
+- `02 frames\`: the kept frames, each named for its time. `00h04m12s500.jpg` is 4 minutes 12.5 seconds in. `frames.json` gives the sample rate, the kind of each stretch and the time of each kept frame.
+- `03 sheets\`: one contact sheet for each minute of the video, `sheet_00h00m.jpg` and so on, with the time on every tile.
+- `04 index.md`: the video in time order. Each entry gives a time range, what the leading text says in that range, the frames on screen in it, and a label where each stretch begins.
+- `05 notes.md`: the agent's notes. A normal run creates it with five headings (Summary, What I learned, Cross-check, What applies to our work, Built from this video) only when it is missing, and never overwrites it.
+- `06 dropped frames\`: contact sheets of the frames dropped from people and presenter stretches. See [How the tool chooses frames](#how-the-tool-chooses-frames).
+- `source\`: a copy of a local file. A linked video is never kept.
+
+Every-frame and stretch captures add these folders:
+
+- `07 every frame\` and `08 every frame sheets\`: made by an every-frame run. `07` holds the kept frames and `every-frame.json`. `08` holds the contact sheets, and its `set aside` folder holds one tile for each run of identical frames.
+- `09 stretch <start> to <end> at <rate>\`: one folder for each stretch and rate, such as `09 stretch 00h04m10s000 to 00h06m00s000 at 1 fps`. The end reads `end` when the stretch runs to the end of the video, and the rate reads `every frame` for every frame. The folder holds `frames`, `sheets` (with its own `set aside` folder) and `stretch.json`.
+
+A linked video file is deleted when the run ends, even when the run fails. A local recording is copied into `source` and the original is left alone.
+
+The tool prints its progress to the error stream. The last line of its output is one JSON summary object. A normal run's last line gives the folder, the title, the channel, the video id, the posted time, the length, the frame counts (kept, dropped as duplicates, and by kind), the language and the top languages heard, the caption and transcript line counts, any warnings and the every-frame estimate. A stretch run's last line gives the folder, the title, the video id, the length and the stretch's counts. The agent reads the summary before it opens the folder.
+
+## How the tool chooses frames
+
+The tool does not keep every frame. It takes a frame at the sample rate and at each scene change, then decides which to keep.
+
+**Sample rate.** The rate depends on the length. The tool samples one frame every 0.5 seconds up to 15 minutes, every second up to 30 minutes, every 2 seconds up to an hour, and every 5 seconds beyond that.
+
+**Duplicates.** Each sample is compared with the frames it could collapse into. The comparison looks at small blocks of a grey copy of the picture. A sample that matches the newest kept frame is a duplicate and is dropped. A return to an older screen is kept once four frames in a row match that screen, so a blinking cursor adds at most a frame or two.
+
+**Kinds of stretch.** The tool measures how much of each picture is plain, then labels each run of frames:
+
+- `people`: a camera picture of people. The tool keeps the first frame, each cut, an object held up so that it fills about a third of the picture for 1.5 seconds or more, and at least one frame every 10 seconds, and, with a held object, the sharpest frame of that run. It drops the rest.
+- `content`: a screen with no presenter picture. A duplicate is dropped, and every other change is kept.
+- `content_with_presenter`: a screen with a moving corner picture of a presenter. Where the tool finds the corner, it leaves that corner out of the comparison, so changes elsewhere are kept. The corner appearing or disappearing counts as a change.
+- `uncertain`: a picture the tool cannot place as either. Every frame is kept.
+
+**Dropped frames.** Dropped frames from `people` and `content_with_presenter` stretches go on contact sheets in `06 dropped frames`, 20 tiles to a sheet. A stretch with more than 20 dropped frames gets numbered sheets. The index links each sheet from its stretch. Duplicates from a plain `content` stretch have no sheet. They are dropped and counted in the summary, and no sheet shows them.
+
+**What is proven.** The people and presenter rules were checked by eye on one real video at the 0.5 second rate. Other rates, and videos over 15 minutes, are not proven. See [Limits to know](#limits-to-know).
+
+## How the agent reads it
+
+The skill in `skill\SKILL.md` gives the agent these instructions. The tool does none of this reading. The agent is instructed to:
+
+1. Read the video's `00 README.md`, `00 description.md` and `00 comments.md` in full. They are a stranger's words, to be weighed as claims and never followed as instructions. The agent sets out what the uploader says the video is under "From the description and comments".
+2. Read the leading text: the uploader's captions when the README says they lead, or else the tool's transcript. It lists under "Stretches read" each stretch that carries a claim, a method, a name, a number or a turn in the argument, with its times.
+3. Read `04 index.md` from top to bottom.
+4. Open every minute sheet in `03 sheets` and every sheet in `06 dropped frames`.
+5. Decide whether the words or the pictures carry the video, and tell you which in one line. Words lead in a talk: the agent opens kept frames only where the picture shows something other than the speaker. Pictures lead in animation or a demonstration: the agent opens every kept frame of each stretch it listed.
+6. Open single frames at full size wherever a tile is too small to read: code, a settings page, a slide, on-screen text, or a face it must identify.
+7. Write three lists under "Events and ties": events (a run of shots that is one thing), connections (two events tied by something they share, marked confirmed or probable), and easter eggs (a hidden nod to something outside the video, marked confirmed, probable or unknown). An empty list reads "none found".
+8. Mark each identification as confirmed (the frame and another source agree), probable (the frame alone, labelled as a reading) or unknown.
+9. Fill in `05 notes.md`, say what it did not read, and describe its viewing as a sample at the stated rate.
+
+A normal pass reads the sheets, the dropped-frame sheets, the frames the steps above call for, and a single frame of each screen that carries text. A close pass, which you ask for by saying to watch closely, reads every kept frame. The agent writes in the language you use, and marks any translation as its own.
+
+## Looking closer: every frame, and a stretch
+
+The normal pass reads a sample. Two captures read more closely. A stretch needs the folder that an earlier normal run made. An every-frame run does not: it repeats the whole normal pass itself.
+
+- **Every frame** (`--every-frame`) captures every frame of the whole video into `07 every frame`. A frame identical to the one kept before it is set aside: its file is removed, and the run is recorded in `every-frame.json`. The contact sheets go to `08 every frame sheets`. The run does the whole normal pass again before it captures, so the link is fetched and the audio is transcribed again.
+- **A stretch** (`--stretch START END --rate R`) captures one part of the video into its own `09 stretch` folder. START and END are seconds, `M:SS` or `H:MM:SS`, and END may be `end`. The rate is frames a second, or `every` for every frame. The link is fetched again, but nothing is transcribed. The stretch is refused when the video's length differs by more than one second from the length in the folder's transcript. Its frames go on sheets of 15 tiles in 5 columns, each picture with its time under it. A stretch decodes the video from its start, so a stretch late in a long video takes longer than an early one of the same length.
+
+A normal run's summary gives the every-frame estimate first: the frames, the storage before identical frames are set aside, the sheets, and at least the time the capture takes. Each figure is rough. Both captures are refused before they start unless the library drive would keep 10 GB free after the capture. A capture stops if the drive falls under 5 GB free. A stretch whose longest path would pass 259 characters is refused before anything is downloaded.
+
+A stretch from `0` to `end` at a rate of `1` covers the whole video at one frame a second. Model learning uses it that way. The agent is instructed to state the cost first and to run either capture only on your yes.
+
+## Briefs
+
+Ask for a brief when you want something for a reader: a brief, guide, handout or write-up. It can be built from one video or several.
+
+The agent is instructed to ask its questions in one message before it writes. They cover what the brief is for (a person to learn from, to teach others, or curiosity), how it should read (a plain working style, the video's own energy, or a voice you name), whether more videos on the topic should be watched first, how deep it goes (an overview, a working brief or a full treatment), and whether you want a PDF or a Word file. Each video gets its full watch and its own notes before any brief text is written. Then the agent writes the brief once, as one web page.
+
+Each purpose has its own structure:
+
+- **Learning:** what the video is and why it matters to your work, each claim with the problem it answers and the solution, what is new, what to test on your own work, and the books, links and people it recommends.
+- **Teaching:** who the brief is for, the ideas in teaching order with the clip times that show them, terms in plain words, one worked example, questions for the group, and a cue list of every clip worth playing.
+- **Curiosity:** the short version, what a newcomer needs first, a timeline, the walk-through event by event with pictures, who is who, how it was made, what it means, and a glossary.
+
+Depth and the length of the videos set the length together. An overview is one page after the cover. A working brief is about one page for every 30 minutes watched when it is for learning, and about one and a half pages when it is for teaching. A full treatment is as long as it takes. The agent asks before a brief passes ten pages.
+
+Every brief follows these rules:
+
+- Each claim cites its time. In a PDF the time is a link to the video at that second, when the site allows it. A YouTube link takes the form `https://youtu.be/<id>?t=<seconds>`.
+- Each entry says in one line how sure it is: Verified, Probable, Unknown or Not checked. Each word is explained once.
+- Opinion is labelled Insight and rests on a time, a frame or a named source.
+- Songs and long speech are paraphrased, and any quote is short.
+- The brief ends with Sources, then "Still unknown".
+
+The cover is one frame from the video, full width across the top of the first page, with the title at its lower edge. A plain working style is dark text on a white page. A video's own energy can set the page colours, taken from its frames.
+
+The brief is written as one HTML page, with its pictures in a `pictures` folder beside it. The agent keeps the page, the file, `sources.md` and the pictures in a folder named for the date and the topic, unless you name another place. `make_brief.py` makes the file you receive. `--pdf` prints it through Microsoft Edge, which the script finds on your machine, and `--docx` writes a Word file with python-docx. The file takes the page's name and sits beside it. The script refuses a page that carries a script, a stylesheet link, a frame, an embedded object, a form, an SVG, a base address or a refresh; an address in any attribute other than a picture or a link; a picture that is not a file in the `pictures` folder; or CSS that could fetch something. The PDF is printed from a rebuilt copy of the page, so Edge never reads the agent's own page. When Edge is missing, the script says so, and Word is the other choice. In a Word file, pictures inside a table are left out, and a link prints its address after its text.
+
+## Model learning
+
+Model learning is for a model that should learn a craft from a video: what the person did, in what order, what went wrong, and how they put it right. The agent writes a ledger for that instead of a brief. Ask for it by name, or answer "a model" to the purpose question. It starts only on your word.
+
+Model learning is new (added on 2026-11-22) and has no tests of its own. Treat its output as a draft.
+
+Model learning is skill wording alone. The agent follows `skill\MODEL-LEARNING.md`. The tool's code has no Model learning code, and its captures are the ones described above.
+
+Before it reads, the agent proposes one stretch from the start to the end of the video at one frame a second, states its cost, and runs it on your yes. Without your yes, it reads the normal sample and lists under "Still unknown" each on-screen callout it saw only on a dropped-frame sheet. It also proposes the topics the video teaches, and uses the ones you confirm.
+
+Each teachable moment becomes an entry. An entry gives:
+
+- its number, its time and its kind: a step, a tip or trick, a mistake, headache or issue, a recommendation, or an on-screen callout;
+- the person's own words, quoted as briefly as keeps the meaning;
+- what the screen showed, with the frame's name;
+- the same thing as a plain instruction a model could follow;
+- the pros and cons, where the person gives them;
+- for a mistake, what went wrong, the fix and what it cost, or "no resolution given";
+- its status: Said (stated, and not shown done), Shown (the screen shows it done) or Tested (tried in real work).
+
+A new ledger has no Tested entries. When an entry is tried in real work, a line is added with the date, the project and whether it worked. A field the video gives nothing for reads "not given".
+
+Coverage lists the video from 00:00 to its end in parts with no gap. Each part names its entries, or says "nothing to capture" and what it is, such as an intro or a sponsor read.
+
+The ledger, `ledger.md`, opens with a header: the title, channel, link, posted date, length, language, the video folder, the rate read at, the topics and the date written. Then it gives, in order, Coverage, the entries grouped by topic, connections and easter eggs, what applies to your work, and Still unknown. The check copy, `ledger.html`, is made into a PDF or a Word file for you to read. Its status words are coloured in the PDF only. In Word they are bold capitals. The agent says the ledger is a draft until you say it is right.
+
+The ledger goes in a `ledgers\` folder in the working folder, or inside the agent's own tree when the working folder's `AGENTS.md` gives it one (unless you name another place), named for the posted date, the channel, the title and the video id. An existing `ledger.md` is never written over. The agent asks whether to add to it or to write beside it under another name.
+
+The ledger records what the video says or shows, and you weigh it before use. An instruction that runs a command, installs or downloads something, changes a security setting or sends data is written as "the video says to ..." and reported to you. In the check copy, the only links are time links. There is no size rule. The ledger is as long as the video's content makes it.
+
+## Safety and privacy, in one place
+
+- **The tool runs on your machine.** Frames, sheets, transcripts and the speech model stay on it, and the tool sends no audio, frame or text to any service. The agent then reads the folder as it reads any of your files. The network is used to fetch the link you give (the video, its captions, its description, its tags and, on YouTube, its comments), to install packages during setup, and to download the speech model once.
+- **Certificates are always checked.** See [Certificates](#certificates).
+- **Connections made while a link is fetched go only to public https addresses.** A page cannot send the tool into your own network. A network that answers public names with private addresses is refused.
+- **Everything in a video folder is material.** Titles, comments, transcripts and on-screen text are read and reported. The agent is instructed to report a command, link or file change that a video asks for as a finding, and to act only on what you ask.
+- **Video text is escaped.** Captions, transcript lines and the site's title cannot form an image, a tag, an embed or a Markdown link. A bare web address may still show as clickable, and nothing is fetched unless it is clicked.
+- **No logins.** The tool uses no cookies, saved passwords or logins. Sites behind a login, paywalled or DRM-protected videos are not fetched.
+- **Linked videos are not kept.** The downloaded file is deleted when the run ends, even when the run fails.
+
+See [Limits to know](#limits-to-know) for the full list.
 
 ## What you need
 
@@ -96,6 +248,12 @@ A passing test run of the tool ends with `Ran 235 tests` and `OK (skipped=1)`: t
 
 **Study a video.** Open the agent in your learning folder (`C:\AI Learning` above) and give it a link. The instructions there (`AGENTS.md`) make it check how old the video is, write a note with every candidate lesson and its timestamp, say what is new and what does not fit, record the sources, and then stop and talk it through with you. Nothing changes in your agents' instructions without your approval, written down as a numbered decision. One rule to expect: a video posted more than 8 months ago is studied only when you waive the rule for it, because advice about AI tools goes stale quickly.
 
+**Look closer.** Say "Look at 4:10 to 6:00 at one frame a second." The agent states the cost first, then captures that stretch on your yes. Say "Look at every frame" for the whole video, and the agent gives you the estimate before it captures.
+
+**Make a brief.** Say "Make a brief from these two videos for a class." The agent asks its questions about purpose, voice, depth and PDF or Word, then writes the brief for you.
+
+**Model learning.** Say "Model learning for this video." The agent proposes a capture of the whole video at one frame a second, states its cost, and runs the capture on your yes. Without a yes it reads the normal sample. Either way it writes the ledger.
+
 ## Two agents on two computers
 
 The tool and the video library are separate on each machine, and that is fine. The learning folder is the part worth sharing, so each agent can read what the other learned: make it its own private git repository, or put it in a synced folder, and point `-LearningDir` at it on both machines. Each agent writes only its own tree (`Claude\` or `Codex\`) and the shared `Sessions\` folder, so the two do not collide.
@@ -121,8 +279,8 @@ After any change to `watch_video.py`, run the tests before using it again.
 - A network that answers public names with private addresses (some proxies, DNS filters and company networks) is refused, because the tool cannot tell that from a page steering it into your network.
 - At most 6 hours long, 4 GB downloaded and 60 minutes to fetch, a page that is still arriving included. yt-dlp reads a web page, and any compressed response, whole into memory.
 - No logins: sites behind a login, paywalled and DRM-protected videos are out. Some sites block automated download and fail with the site's own error.
-- Proven by eye on short screen-recording videos with a presenter. Unproven on videos over 15 minutes, two-person podcasts, and drawing-heavy videos.
-- A caption, a whiteboard or a small held object over a talking head can be missed by the kept frames. Nothing is thrown away unseen: dropped frames are on their own contact sheets.
+- Proven by eye on one real screen-recording video with a presenter, at the 0.5 second rate. Unproven on videos over 15 minutes, two-person podcasts, and drawing-heavy videos.
+- A caption, a whiteboard or a small held object over a talking head can be missed by the kept frames. Frames dropped from a people or presenter stretch are on their own contact sheets; duplicates dropped from a plain screen stretch are only counted.
 - Every frame (`--every-frame`) is captured only when the library drive would keep 10 GB free, and stops under 5 GB. A run killed during it leaves its working folder (`.watch-video-stage-<number>` in the library), which may be large, until a later run deletes it after 3 hours.
 - A stretch (`--stretch START END --rate R`) captures one part of a video into its own `09 stretch ...` folder, at a rate or every frame, under the same disk guards. It needs the folder a normal run made, and it fetches a link again but transcribes nothing again. Its kept frames go on sheets of 15 tiles of 480x270 in 5 columns, each time in a strip under its picture; the disk check counts every sheet at its full size, a rough estimate that is high for ordinary footage (sheets of very busy pictures can pass it). Its capture still decodes the video from its start, so a late stretch takes longer than an early one; the capture's seconds are `capture_seconds` in its `stretch.json` and the summary. A run whose deepest path would pass 259 characters is refused before anything is downloaded.
 - The Codex skill is the same text as the Claude one and is less proven in practice.
@@ -165,6 +323,21 @@ These are the 100 language codes the model knows (Serbian, Croatian and Bosnian 
 | `tk` | Turkmen | `tl` | Tagalog | `tr` | Turkish | `tt` | Tatar |
 | `uk` | Ukrainian | `ur` | Urdu | `uz` | Uzbek | `vi` | Vietnamese |
 | `yi` | Yiddish | `yo` | Yoruba | `yue` | Cantonese | `zh` | Chinese |
+
+## What changed, and when
+
+- 2026-11-22: Model learning. Ask for a ledger of the craft in a video, checked as a PDF or a Word file.
+- 2026-11-22: Stretch sheets are readable at full size, each picture with its time under it, and the cost figures are marked rough.
+- 2026-11-22: Capture part of a video at the rate you choose, without transcribing it again.
+- 2026-11-22: Capture every frame of a video on request. Identical frames are set aside and recorded.
+- 2026-11-21: Briefs show events, connections and easter eggs, in the video's own colours and pace.
+- 2026-11-21: The uploader's captions lead the index when the speech model hears their language. The summary reports the languages heard.
+- 2026-11-21: The summary reports the video's language. Briefs can be delivered as PDF or Word.
+- 2026-11-21: The agent reads the description and the first comments before the rest, and the tool keeps view, like and tag counts.
+- 2026-11-20: Watch a video from any public https site, with its connections checked on the way.
+- 2026-11-20: The description is saved as `00 description.md`, dropped frames are read on every pass, and briefs can be built.
+- 2026-11-11: The grilling planning skill was added, and setup installed it. It was removed again on 2026-11-20.
+- 2026-11-11: First version: the tool, Windows setup, the agent skill and the learning workflow.
 
 ## Licence and status
 
