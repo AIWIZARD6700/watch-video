@@ -1,8 +1,6 @@
 # watch-video
 
-![A robot sits on the floor of a dark room, watching a presenter on a wall screen through a beam of warm light](docs/hero.webp)
-
-**Your coding agent can't watch a video. This gives it eyes.**
+![Animated: a black and gold robot sits on the floor of a dark room, and a beam of light from its eye falls on a wall of screens playing many different videos. The words on the picture read: Your agent can't watch a video. This gives it eyes.](docs/hero.webp)
 
 Paste a video link, from YouTube or any other public site. Your agent reads every word with its timestamp, looks at what was on screen at that moment, and tells you what the video actually showed, not only what the transcript says.
 
@@ -11,7 +9,7 @@ Paste a video link, from YouTube or any other public site. Your agent reads ever
 - **It can study with you.** A workflow that argues each lesson through with you before it changes how your agents work.
 - **The tool runs on your machine and uploads nothing.** Your agent then reads the folder the way it reads any of your files.
 
-Works with Claude Code and Codex on Windows.
+Works with Claude Code and Codex on Windows. Windows only: macOS and Linux are not supported yet.
 
 ![How watch-video works: a video goes in, the tool writes a folder of timed words and frames on your machine, and your agent reads them and answers or builds a brief](docs/how-it-works.svg)
 
@@ -32,6 +30,15 @@ The tool runs on your own machine and sends no audio, frame or text to any servi
 | `skill\MODEL-LEARNING.md` | How the agent writes a ledger when the user wants a model to learn a craft from a video (Model learning). Setup installs it beside the skill. |
 | `learning\` | The study workflow: the agent's standing instructions and the note templates. |
 | `docs\BUILD-OUTLINE.md` | The whole design explained in plain terms, including where it goes wrong. Read this to understand it. |
+
+## What to expect
+
+- **Setup, once.** It takes several minutes. It fetches about 1.5 GB of packages, and the first test or first video downloads the speech model, about 3 GB. Restart the agent app afterwards so it loads the skill.
+- **A video takes minutes.** The agent runs the tool in the background. Before it reads, it tells you the title, the length, the posted date, the sample rate, how many frames were kept and dropped, and the language spoken.
+- **The report.** A summary, the three or four things most worth knowing, where the words and the screen agreed and where they did not, what applies to your work, what it did not read, and where the video folder and the notes are. Then it offers a brief.
+- **It reads a sample.** The agent sees frames at the sample rate, so something on screen for less time than that can be missed, and it says so. Ask it to look closer when that matters.
+- **It asks before anything costly or lasting.** An every-frame or stretch capture, a Model learning capture, each line of a craft note, and the line in your agent's instruction file each wait for your yes.
+- **When a fetch fails.** The tool stops with one line saying why, and the agent reports that line and does not work around it. A site's own refusal can pass on a second try: a YouTube link failed with HTTP 403 here on 2026-11-23 and worked when run again, and the cause is not known.
 
 ## What it does, in full
 
@@ -195,7 +202,6 @@ See [Limits to know](#limits-to-know) for the full list.
 - A coding agent that can run commands and open images: Claude Code (or the Claude desktop app's Code tab), or Codex desktop or CLI. The chat websites cannot do this.
 - About 6 GB of disk for the packages and the speech model, plus room for your video library.
 - An NVIDIA graphics card makes transcription fast. Without one it still works on the CPU, much slower.
-
 - git, to clone the repository. Without git, use Download ZIP below.
 
 What setup fetches, and from where: Python 3.13 and ffmpeg through winget if they are missing (it accepts the winget source and package agreements for you), the Python packages from PyPI (about 1.5 GB, `pycryptodomex` among them, which lets yt-dlp decrypt AES-128 streams in Python), and on the first test or first video the speech model from Hugging Face (about 3 GB, once). After that the only network use is fetching the video from the link you give.
