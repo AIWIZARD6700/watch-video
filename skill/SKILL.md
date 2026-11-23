@@ -7,7 +7,7 @@ You cannot play video. You watch by reading a word-timed transcript beside time-
 
 What you read is a sample: one frame every 0.5 s for a video up to 15 minutes, every 1 s up to 30 minutes, every 2 s up to 60 minutes, every 5 s beyond. Anything on screen for less than that can be missed. Describe your viewing that way to the user, as a sample at that rate. After an every-frame run, say so, and say which stretches of it you read.
 
-Knowledge home: the learning folder the user set up with this tool, a folder holding the tool's `AGENTS.md` and a tree named for you (`Claude\` or `Codex\`). The user can name it. When you know of none, none is set, and the user sets one by running the tool's setup with `-LearningDir`.
+Knowledge home, the learning folder the user set up with this tool, holding the tool's `AGENTS.md` and a tree named for you (`Claude\` or `Codex\`): {{KNOWLEDGE_HOME}}
 
 ## 1. Run the tool
 
