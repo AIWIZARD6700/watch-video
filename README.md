@@ -7,7 +7,7 @@
 Paste a video link, from YouTube or any other public site. Your agent reads every word with its timestamp, looks at what was on screen at that moment, and tells you what the video actually showed, not only what the transcript says.
 
 - **It checks the words against the screen.** Code on a slide, a book held up to the camera, a diagram nobody explains out loud.
-- **It builds a brief from one video or several**, for you, for a class, or for your agent to learn from.
+- **It builds a brief from one video or several**, for you or for a class, and a ledger when you want a model to learn from one.
 - **It can study with you.** A workflow that argues each lesson through with you before it changes how your agents work.
 - **The tool runs on your machine and uploads nothing.** Your agent then reads the folder the way it reads any of your files.
 
@@ -29,6 +29,7 @@ Everything runs on your own machine. A downloaded video file is deleted when the
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
+| `skill\MODEL-LEARNING.md` | How the agent writes a ledger when the user wants a model to learn a craft from a video (Model learning). Setup installs it beside the skill. |
 | `learning\` | The study workflow: the agent's standing instructions and the note templates. |
 | `docs\BUILD-OUTLINE.md` | The whole design explained in plain terms, including where it goes wrong. Read this to understand it. |
 

@@ -10,7 +10,7 @@ Sets up watch-video on this Windows machine. Safe to run again.
 
 What it changes: creates .venv here; installs Python 3.13 and ffmpeg with winget only if they are missing;
 writes <agent home>\skills\watch-video (SKILL.md, with the paths of this folder's Python, watch_video.py and
-make_brief.py filled in, and BRIEF.md; an existing file that differs is backed up beside it first);
+make_brief.py filled in, BRIEF.md and MODEL-LEARNING.md; an existing file that differs is backed up beside it first);
 creates folders under -LearningDir and never overwrites a file there.
 #>
 param(
@@ -98,6 +98,9 @@ $skill = $skill.Replace('{{PYTHON}}', $vpy).Replace('{{SCRIPT}}', (Join-Path $ro
 $briefFile = Join-Path $root 'skill\BRIEF.md'
 $brief = $null
 if (Test-Path -LiteralPath $briefFile) { $brief = [IO.File]::ReadAllText($briefFile, $utf8) } else { Say 'skill\BRIEF.md is missing from this checkout, so BRIEF.md is not installed. Get a newer copy of the repository.' }
+$modelLearningFile = Join-Path $root 'skill\MODEL-LEARNING.md'
+$modelLearning = $null
+if (Test-Path -LiteralPath $modelLearningFile) { $modelLearning = [IO.File]::ReadAllText($modelLearningFile, $utf8) } else { Say 'skill\MODEL-LEARNING.md is missing from this checkout, so MODEL-LEARNING.md is not installed. Get a newer copy of the repository.' }
 $homes = @{ claude = $ClaudeHome; codex = $CodexHome }
 $agents = @()
 if ($Agent -eq 'both') { $agents = 'claude', 'codex' } elseif ($Agent -ne 'none') { $agents = , $Agent }
@@ -114,6 +117,7 @@ foreach ($a in $agents) {
     $skills = Join-Path $homes[$a] 'skills'
     Install-File (Join-Path $skills 'watch-video\SKILL.md') $skill
     if ($null -ne $brief) { Install-File (Join-Path $skills 'watch-video\BRIEF.md') $brief }
+    if ($null -ne $modelLearning) { Install-File (Join-Path $skills 'watch-video\MODEL-LEARNING.md') $modelLearning }
     Say "skill written for ${a}: watch-video, in $skills"
 }
 

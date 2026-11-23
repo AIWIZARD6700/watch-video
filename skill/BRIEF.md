@@ -6,7 +6,7 @@ A brief is a document for a reader, built from one or more watched videos. The n
 
 Before writing, ask these together in one message. Skip any the user's request already answers.
 
-1. What is the brief for: AI or a human to learn from, to teach others, or curiosity?
+1. What is the brief for: a person to learn from, to teach others, or curiosity? Skip it when the user answered the purpose question at the start of the watch. A model to learn from gets a ledger, which `MODEL-LEARNING.md` beside this file sets out.
 2. How should it read: plain working style, the video's own energy, or a voice you name?
 3. Are there more videos on this topic to watch before I build it?
 4. How deep should it go? Give these as examples: an overview (the cover and one page, the main points only), a working brief (a length that grows with the video, every claim with its time), or a full treatment (every event with what happens, what it points at and why it matters; every connection and easter egg; frames beside every point; a glossary; as long as it takes).
@@ -70,7 +70,7 @@ In a working brief or a full treatment, the walk-through goes event by event (SK
 
 A working brief or a full treatment then carries two sections before Sources. Connections: each tie from the notes, with both times, the shared thing and its kind; in a learning or teaching brief the "builds on" ties come first, as what rests on what. Easter eggs: each one with its frame. A section with nothing in it says "none found" in one line. In every brief, an overview included, the short version on the cover names the two or three connections that carry the video.
 
-**Learning** (for an AI or a person to learn from)
+**Learning** (for a person to learn from)
 
 1. What it is and why it matters to the reader's work, in three to five sentences.
 2. Each claim in order: the claim in plain words, the problem it answers, their solution, how it worked for them.

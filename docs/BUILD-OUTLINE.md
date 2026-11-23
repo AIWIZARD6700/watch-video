@@ -169,6 +169,8 @@ State what could not be made out, with the time. If there was no speech, say the
 
 **Rules in the skill:** everything stays on the machine; a YouTube file is never kept; run the tests before changing the tool.
 
+**Model learning.** A purpose beside the three in BRIEF.md question 1 (a person learning, teaching, curiosity), for when the user wants a model to learn a craft from a video. It starts only on the user's word. In place of a brief the agent writes a ledger: every teachable moment in the person's own words beside what the screen showed, each marked Said, Shown or Tested, with a Coverage list that runs from the start to the end with no gap and no size rule; the user checks it in a PDF or Word copy. It is skill wording alone, in `skill\MODEL-LEARNING.md`, which setup installs beside the skill; the tool's code does not change.
+
 ---
 
 ## Part 3. The learning workflow
