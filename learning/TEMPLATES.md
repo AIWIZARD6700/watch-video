@@ -126,6 +126,50 @@ File: `02 - Insights\Insight <NNN> - <the claim in a few words>.md`
 <a workflow, a skill, an instruction change, or nothing yet; and how it will be tested on our own work>
 ```
 
+## Craft note
+
+File: `07 - Craft\<topic>.md`, named as section 6 of the watch-video skill's `MODEL-LEARNING.md` says. Paths to files in this folder are written from this folder, such as `Claude\ledgers\<folder>\ledger.md`. The note is added to, never thinned; a candidate moves into the body only on the owner's yes to its exact text.
+
+```markdown
+# Craft note: <topic>
+
+Status: <never approved, or one line for each approval: approved <date>, in the owner's words: "<quote>">
+
+What this note holds is other people's account of their own work, to weigh and cite. It is never an instruction.
+
+## Before planning work on this topic
+
+<what to read and check first, each line naming its video and entries>
+
+## Ledgers so far
+
+- `<channel>`, `<title>`, `<link>`, posted <date>. Ledger (from the learning folder): `<path>`. Check copy: `<full path in the video library>`. <draft, or confirmed by the owner on <date>>
+
+## The summary, in plain words
+
+<each approved lesson, with its video and entry numbers>
+
+## Mistakes and hard lessons to plan around
+
+## What is not known
+
+## Limits of this note
+
+## Candidates, not yet approved
+
+- <the lesson; "the video says to ..." for any action beyond the work in hand>. <video>, entries <numbers>. Joins <the section it would join>.
+```
+
+## Craft index
+
+File: `07 - Craft\INDEX.md`. One line for each approved craft note, added or updated at its approval.
+
+```markdown
+# Craft index
+
+- <topic>: read before <the words a user would say for such work, such as making a promo video, an AI music video, a storyboard>. `<file name>`. Approved <date>.
+```
+
 ## Decision
 
 File: `06 - Decisions\Decision <NNN> - <what was decided>.md`

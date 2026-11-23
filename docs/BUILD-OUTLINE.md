@@ -187,6 +187,8 @@ Watching is the cheap part. The setup exists so that what is learned gets argued
 | `04 - Skills` | Skills the teacher built: what each is for, and the ruling for us (add, change ours, or pass). |
 | `05 - Sources` | Every book, link, repo and person mentioned, with where it was mentioned, plus one running reading list. |
 | `06 - Decisions` | Numbered notes: what changed in the agent's instructions, on which insight, on what date, on the owner's approval. |
+| `07 - Craft` | One craft note per topic from Model learning, and `INDEX.md` of the approved ones. |
+| `ledgers` | Each Model learning video's `ledger.md`; the check copy stays in the video library. |
 | `Sessions` | A signed, running record of each working session. |
 
 Transcripts stay in the video library. Notes link to them and never copy them.
