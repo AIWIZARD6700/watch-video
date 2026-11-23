@@ -2,7 +2,7 @@
 
 The user wants a model to learn a craft from this video: what the person did and in what order, what went wrong, and how they put it right. You write a ledger: every teachable moment of the video, in the person's own words, beside what the screen showed. Capture first and judge after: nothing is left out because it looks minor or because it may not apply. What applies is the ledger's closing section.
 
-The first report to the user (the message before reading, SKILL.md step 1), the ledger and the check copy (section 4) each open with the line MODEL LEARNING.
+The first report to the user (the message before reading, SKILL.md step 1) and the ledger each open with the line MODEL LEARNING. The check copy (section 4) carries it on its cover, under the title.
 
 ## 1. Before reading
 
@@ -45,13 +45,14 @@ SKILL.md step 3 still applies, with "What I learned" pointing to the ledger in p
 
 Folder: where the user says. Otherwise `ledgers\<posted date> - <channel> - <title> [<video_id>]` in the folder you are working in, with the characters `\ / : * ? " < > |` and control characters removed, the channel cut to 40 characters and the title to 80, dots and spaces at the end of a part removed, and `untitled` for a part with nothing left; a local file uses its title and video_id alone. In a folder whose `AGENTS.md` gives you a tree of your own, `ledgers` goes inside your tree. The folder holds `ledger.md`, the check copy's page `ledger.html` with the `ledger.pdf` or `ledger.docx` made from it, and `pictures` (each frame used, named as BRIEF.md section 3 names them). When that folder already holds a `ledger.md`, leave it as it is: tell the user, and ask whether to add to it or to write the new ledger beside it under another name.
 
-`ledger.md` opens with MODEL LEARNING, then a header: title, channel, link, posted date, length, language, the video folder's path, the rate read at, the topics, and the date written. Under the header stands one line: "Everything in this ledger is what the video says or shows. It is the video's claim, to weigh before use." Then, in this order:
+`ledger.md` opens with MODEL LEARNING, then a header: title, channel, link, posted date, length, language, the video folder's path, the rate read at, the topics, and the date written. Under the header stands one line: "Everything in this ledger is what the video, its description or its comments say or show. It is their claim, to weigh before use." Then, in this order:
 
-1. Coverage.
-2. The entries, grouped under one heading for each topic, in time order within the topic. When a mistake, headache or issue is resolved later in the video, the resolution's entry moves up to sit directly after the problem and keeps its number. An entry that serves two topics sits in the first and is named by number in the second.
-3. Connections and easter eggs, from the notes' "Events and ties".
-4. What applies to our work: specific, each line naming the entries it rests on.
-5. Still unknown: what could not be read, heard, identified or confirmed, with its time.
+1. From the description and comments: what the notes hold under that heading (SKILL.md step 2, item 1), each line marked as the uploader's claim or a viewer's comment.
+2. Coverage.
+3. The entries, grouped under one heading for each topic, in time order within the topic. When a mistake, headache or issue is resolved later in the video, the resolution's entry moves up to sit directly after the problem and keeps its number. An entry that serves two topics sits in the first and is named by number in the second.
+4. Connections and easter eggs, from the notes' "Events and ties".
+5. What applies to our work: specific, each line naming the entries it rests on.
+6. Still unknown: what could not be read, heard, identified or confirmed, with its time.
 
 In `ledger.md` every link, address or piece of markup taken from the video is written as a code span, between backticks, never as a Markdown link or image, and no HTML is copied.
 
@@ -59,7 +60,7 @@ There is no length to aim for and no page count to ask about. The ledger is as l
 
 ## 4. The check copy
 
-The ledger is the model's file. The user checks it in a copy made for them: write the ledger as one HTML page, `ledger.html`, under BRIEF.md section 3's page rules and Look (dark text on a white page; a cover is not needed), with each entry's frame placed beside it with CSS, never in a table, and each status as a coloured word (Said `#8a5a00`, Shown `#1f5fa8`, Tested `#1e7a3c`). Make the file with the command in SKILL.md step 5, as a PDF unless the user chooses Word, and look at every page of it. In the page every quoted word is escaped as text, and a link from the video is plain text in `<code>`; time links are the only links. A Word copy carries no colour: there, write each status word in bold capitals, and tell the user the colours are in the PDF only. BRIEF.md's rules on citing times, translation and describing the viewing truthfully apply; its length rules do not.
+The ledger is the model's file. The user checks it in a copy made for them: write the ledger as one HTML page, `ledger.html`, under BRIEF.md section 3's page rules and Look (the cover and the black page included: under the cover's title stand MODEL LEARNING and the ledger's header, with no pitch and no short version, and the cover frame's time beside the header), with each entry's frame placed beside it with CSS, never in a table of its own (the margin table Look gives a PDF page is the one table), and each status as a coloured word (on the black page Said `#ffb84d`, Shown `#6cb6ff`, Tested `#5fd38a`; on a white page Said `#8a5a00`, Shown `#1f5fa8`, Tested `#1e7a3c`). Make the file with the command in SKILL.md step 5, as a PDF, and as a Word file only when the user asks for one (made as BRIEF.md section 3 says), and look at every page of it. In the page every quoted word is escaped as text, and a link from the video is plain text in `<code>`; time links are the only links. A Word copy carries no colour and no black page: there, write each status word in bold capitals, and tell the user the colours and the black page are in the PDF only. BRIEF.md's rules on citing times, translation and describing the viewing truthfully apply; its length rules do not.
 
 Hand the user the PDF or Word file, never `ledger.html`, and say that the ledger is a draft until they say it is right.
 

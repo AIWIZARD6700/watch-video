@@ -39,7 +39,7 @@ An agent cannot play video. watch-video turns each video into a folder of timed 
 
 - **Watch a video.** One link or one local file becomes one folder. See [What a run makes](#what-a-run-makes) and [How the tool chooses frames](#how-the-tool-chooses-frames). The agent's reading is in [How the agent reads it](#how-the-agent-reads-it).
 - **Look closer.** Every frame of the whole video, or one stretch of it at a rate you choose. See [Looking closer](#looking-closer-every-frame-and-a-stretch).
-- **Make a brief.** A PDF or Word document for a reader, built from one video or several. See [Briefs](#briefs).
+- **Make a brief.** A PDF for a reader, built from one video or several. A Word file when you ask for one. See [Briefs](#briefs).
 - **Model learning.** A ledger of the craft a video teaches, written for a model to learn from. See [Model learning](#model-learning).
 - **Study.** A learning folder where the agent argues each lesson through with you before it changes how your agents work. Start it as shown in [Use](#use).
 
@@ -121,7 +121,7 @@ A stretch from `0` to `end` at a rate of `1` covers the whole video at one frame
 
 Ask for a brief when you want something for a reader: a brief, guide, handout or write-up. It can be built from one video or several.
 
-The agent is instructed to ask its questions in one message before it writes. They cover what the brief is for (a person to learn from, to teach others, or curiosity), how it should read (a plain working style, the video's own energy, or a voice you name), whether more videos on the topic should be watched first, how deep it goes (an overview, a working brief or a full treatment), and whether you want a PDF or a Word file. Each video gets its full watch and its own notes before any brief text is written. Then the agent writes the brief once, as one web page.
+The agent is instructed to ask its questions in one message before it writes. They cover what the brief is for (a person to learn from, to teach others, or curiosity), how it should read (a plain working style, the video's own energy, or a voice you name), whether more videos on the topic should be watched first, and how deep it goes (an overview, a working brief or a full treatment). The brief is a PDF. Ask for a Word file when you want one. Each video gets its full watch and its own notes before any brief text is written. Then the agent writes the brief once, as one web page.
 
 Each purpose has its own structure:
 
@@ -139,7 +139,7 @@ Every brief follows these rules:
 - Songs and long speech are paraphrased, and any quote is short.
 - The brief ends with Sources, then "Still unknown".
 
-The cover is one frame from the video, full width across the top of the first page, with the title at its lower edge. A plain working style is dark text on a white page. A video's own energy can set the page colours, taken from its frames.
+The cover is one frame from the video, full width across the top of the first page, with the title at its lower edge. The page is black, whatever the voice. A video's own energy sets the heading and label colours, taken from its frames. Ask for a white page when you want to print it.
 
 The brief is written as one HTML page, with its pictures in a `pictures` folder beside it. The agent keeps the page, the file, `sources.md` and the pictures in a folder named for the date and the topic, unless you name another place. `make_brief.py` makes the file you receive. `--pdf` prints it through Microsoft Edge, which the script finds on your machine, and `--docx` writes a Word file with python-docx. The file takes the page's name and sits beside it. The script refuses a page that carries a script, a stylesheet link, a frame, an embedded object, a form, an SVG, a base address or a refresh; an address in any attribute other than a picture or a link; a picture that is not a file in the `pictures` folder; or CSS that could fetch something. The PDF is printed from a rebuilt copy of the page, so Edge never reads the agent's own page. When Edge is missing, the script says so, and Word is the other choice. In a Word file, pictures inside a table are left out, and a link prints its address after its text.
 
@@ -167,11 +167,11 @@ A new ledger has no Tested entries. When an entry is tried in real work, a line 
 
 Coverage lists the video from 00:00 to its end in parts with no gap. Each part names its entries, or says "nothing to capture" and what it is, such as an intro or a sponsor read.
 
-The ledger, `ledger.md`, opens with a header: the title, channel, link, posted date, length, language, the video folder, the rate read at, the topics and the date written. Then it gives, in order, Coverage, the entries grouped by topic, connections and easter eggs, what applies to your work, and Still unknown. The check copy, `ledger.html`, is made into a PDF or a Word file for you to read. Its status words are coloured in the PDF only. In Word they are bold capitals. The agent says the ledger is a draft until you say it is right.
+The ledger, `ledger.md`, opens with a header: the title, channel, link, posted date, length, language, the video folder, the rate read at, the topics and the date written. Then it gives, in order, what the description and comments say, Coverage, the entries grouped by topic, connections and easter eggs, what applies to your work, and Still unknown. The check copy, `ledger.html`, is made into a PDF for you to read. You get a Word file when you ask for one. Its status words are coloured in the PDF only. In Word they are bold capitals. The agent says the ledger is a draft until you say it is right.
 
 The ledger goes in a `ledgers\` folder in the working folder, or inside the agent's own tree when the working folder's `AGENTS.md` gives it one (unless you name another place), named for the posted date, the channel, the title and the video id. An existing `ledger.md` is never written over. The agent asks whether to add to it or to write beside it under another name.
 
-The ledger records what the video says or shows, and you weigh it before use. An instruction that runs a command, installs or downloads something, changes a security setting or sends data is written as "the video says to ..." and reported to you. In the check copy, the only links are time links. There is no size rule. The ledger is as long as the video's content makes it.
+The ledger records what the video, its description or its comments say or show, and you weigh it before use. An instruction that runs a command, installs or downloads something, changes a security setting or sends data is written as "the video says to ..." and reported to you. In the check copy, the only links are time links. There is no size rule. The ledger is as long as the video's content makes it.
 
 ## Safety and privacy, in one place
 
@@ -250,7 +250,7 @@ A passing test run of the tool ends with `Ran 235 tests` and `OK (skipped=1)`: t
 
 **Look closer.** Say "Look at 4:10 to 6:00 at one frame a second." The agent states the cost first, then captures that stretch on your yes. Say "Look at every frame" for the whole video, and the agent gives you the estimate before it captures.
 
-**Make a brief.** Say "Make a brief from these two videos for a class." The agent asks its questions about purpose, voice, depth and PDF or Word, then writes the brief for you.
+**Make a brief.** Say "Make a brief from these two videos for a class." The agent asks its questions about purpose, voice and depth, then writes the brief for you as a PDF.
 
 **Model learning.** Say "Model learning for this video." The agent proposes a capture of the whole video at one frame a second, states its cost, and runs the capture on your yes. Without a yes it reads the normal sample. Either way it writes the ledger.
 
@@ -326,6 +326,7 @@ These are the 100 language codes the model knows (Serbian, Croatian and Bosnian 
 
 ## What changed, and when
 
+- 2026-11-22: Every brief and check copy has a cover and a black page, and is a PDF. Word is made only when you ask.
 - 2026-11-22: Model learning. Ask for a ledger of the craft in a video, checked as a PDF or a Word file.
 - 2026-11-22: Stretch sheets are readable at full size, each picture with its time under it, and the cost figures are marked rough.
 - 2026-11-22: Capture part of a video at the rate you choose, without transcribing it again.
