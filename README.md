@@ -222,15 +222,37 @@ One machine, one agent, one brief. Paste the matching brief to the agent on that
 
 ### Brief for Claude
 
-> Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and `setup.ps1` before running anything, and tell me what setup will change on this machine. Before you run setup, ask me two things: where should what you learn from videos be kept (offer `C:\AI Learning`), and may setup add one line to your instruction file (`CLAUDE.md` in your `.claude` folder) so that future sessions read what you learned. Then run this in PowerShell, with my folder after `-LearningDir`, and without `-Pointer` if I said no:
-> `powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent claude -LearningDir "C:\AI Learning" -Pointer`
-> Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each take several minutes: run them in the background and wait for them to finish. If setup times out, run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file the pointer line went into, and the test totals (ran, failed, skipped). Change no file in the repository. If any step fails, stop and show me the exact error.
+```text
+Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and
+`setup.ps1` before running anything, and tell me what setup will change on this machine. Before you
+run setup, ask me two things: where should what you learn from videos be kept (offer
+`C:\AI Learning`), and may setup add one line to your instruction file (`CLAUDE.md` in your `.claude`
+folder) so that future sessions read what you learned. Then run this in PowerShell, with my folder
+after `-LearningDir`, and without `-Pointer` if I said no:
+powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent claude -LearningDir "C:\AI Learning" -Pointer
+Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each
+take several minutes: run them in the background and wait for them to finish. If setup times out,
+run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file
+the pointer line went into, and the test totals (ran, failed, skipped). Change no file in the
+repository. If any step fails, stop and show me the exact error.
+```
 
 ### Brief for Codex
 
-> Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and `setup.ps1` before running anything, and tell me what setup will change on this machine. Before you run setup, ask me two things: where should what you learn from videos be kept (offer `C:\AI Learning`), and may setup add one line to your instruction file (`AGENTS.md` in your `.codex` folder) so that future sessions read what you learned. Then run this in PowerShell, with my folder after `-LearningDir`, and without `-Pointer` if I said no:
-> `powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent codex -LearningDir "C:\AI Learning" -Pointer`
-> Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each take several minutes: run them in the background and wait for them to finish. If setup times out, run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file the pointer line went into, and the test totals (ran, failed, skipped). Change no file in the repository. If any step fails, stop and show me the exact error.
+```text
+Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and
+`setup.ps1` before running anything, and tell me what setup will change on this machine. Before you
+run setup, ask me two things: where should what you learn from videos be kept (offer
+`C:\AI Learning`), and may setup add one line to your instruction file (`AGENTS.md` in your `.codex`
+folder) so that future sessions read what you learned. Then run this in PowerShell, with my folder
+after `-LearningDir`, and without `-Pointer` if I said no:
+powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent codex -LearningDir "C:\AI Learning" -Pointer
+Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each
+take several minutes: run them in the background and wait for them to finish. If setup times out,
+run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file
+the pointer line went into, and the test totals (ran, failed, skipped). Change no file in the
+repository. If any step fails, stop and show me the exact error.
+```
 
 Then restart the agent app so it loads the skill.
 
@@ -244,9 +266,21 @@ If the machine has no git, get the files through the browser:
 2. Unzip it and rename the folder so the path is `C:\Tools\watch-video` (the ZIP unpacks as `watch-video-main`). Unzip it anywhere except the Temp folder: the tool clears old folders there whose names start with `watch-video-`.
 3. Paste this brief (use `-Agent codex` on the Codex machine):
 
-> The folder `C:\Tools\watch-video` already holds the watch-video repository. Read `README.md` and `setup.ps1` there before running anything, and tell me what setup will change on this machine. Before you run setup, ask me two things: where should what you learn from videos be kept (offer `C:\AI Learning`), and may setup add one line to your instruction file (`CLAUDE.md` in your `.claude` folder, or `AGENTS.md` in your `.codex` folder for Codex) so that future sessions read what you learned. Then run this in PowerShell, with my folder after `-LearningDir`, and without `-Pointer` if I said no:
-> `powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent claude -LearningDir "C:\AI Learning" -Pointer`
-> Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each take several minutes: run them in the background and wait for them to finish. If setup times out, run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file the pointer line went into, and the test totals (ran, failed, skipped). If any step fails, stop and show me the exact error.
+```text
+The folder `C:\Tools\watch-video` already holds the watch-video repository. Read `README.md` and
+`setup.ps1` there before running anything, and tell me what setup will change on this machine.
+Before you run setup, ask me two things: where should what you learn from videos be kept (offer
+`C:\AI Learning`), and may setup add one line to your instruction file (`CLAUDE.md` in your
+`.claude` folder, or `AGENTS.md` in your `.codex` folder for Codex) so that future sessions read
+what you learned. Then run this in PowerShell, with my folder after `-LearningDir`, and without
+`-Pointer` if I said no:
+powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent claude -LearningDir "C:\AI Learning" -Pointer
+Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each
+take several minutes: run them in the background and wait for them to finish. If setup times out,
+run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file
+the pointer line went into, and the test totals (ran, failed, skipped). If any step fails, stop and
+show me the exact error.
+```
 
 A ZIP is a snapshot. To get a later fix, download it again, unzip over the same folder, and run setup again with the same options as the first time (see below).
 

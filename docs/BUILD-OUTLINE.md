@@ -283,7 +283,17 @@ Suggested order. Each step is small enough to check before the next.
 
 A brief you can hand your own coding agent to start step 2:
 
-> Build a single Python script that takes one YouTube link or a local video file and writes a folder containing: a transcript with a start and end time on every word (faster-whisper large-v3, GPU with CPU fallback), still frames named by the time they appeared (ffmpeg, a regular sample plus scene changes, near-duplicates dropped), one contact sheet image per minute with the time drawn on each tile, an index file lining the speech up with the frames in time order, and a README with the title, channel, length and posted date. Everything runs locally. The downloaded video is deleted when the run ends. Stage the work in a temporary folder and move it into place only when everything succeeded. Print one JSON summary as the last line, or exit non-zero with one line saying why. Write tests that generate small videos with known content and assert which frames are kept.
+```text
+Build a single Python script that takes one YouTube link or a local video file and writes a folder
+containing: a transcript with a start and end time on every word (faster-whisper large-v3, GPU with
+CPU fallback), still frames named by the time they appeared (ffmpeg, a regular sample plus scene
+changes, near-duplicates dropped), one contact sheet image per minute with the time drawn on each
+tile, an index file lining the speech up with the frames in time order, and a README with the title,
+channel, length and posted date. Everything runs locally. The downloaded video is deleted when the
+run ends. Stage the work in a temporary folder and move it into place only when everything
+succeeded. Print one JSON summary as the last line, or exit non-zero with one line saying why. Write
+tests that generate small videos with known content and assert which frames are kept.
+```
 
 ### Numbers worth keeping
 
