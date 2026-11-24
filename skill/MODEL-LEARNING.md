@@ -6,7 +6,6 @@ The first report to the user (the message before reading, SKILL.md step 1) and t
 
 ## 1. Before reading
 
-- When the watch began inside a session already under way, offer once to rename the session after the video, where the app allows it.
 - Propose a stretch from the video's start to its end at one frame a second (`--stretch 0 end --rate 1`), whatever the video's length: the normal pass keeps no file for a frame it drops, and a callout must be read from a single frame. State its cost as SKILL.md's "A stretch" paragraph has you state it; say that its time is most of a whole decode, nearer the every-frame estimate's time than the scaled figure, and say about how many sheets you will read (one for each 15 frames kept). Run it on the user's yes. On a no, read the sample, say in the ledger's header which rate you read at, and list under Still unknown each callout seen only on a dropped-frame sheet.
 - Propose the topic, or topics, this video teaches, in a few words each, and use the ones the user confirms.
 
