@@ -11,11 +11,18 @@ Knowledge home, the learning folder the user set up with this tool, holding the 
 
 ## 1. Run the tool
 
+A playlist first. When the link has `list=` in it, read `PLAYLIST.md` beside this file and follow it before running anything; do the same when the tool answers "this link is a playlist or a page of N videos".
+
 Run it in the background, because a long video takes minutes. This is the PowerShell form; in bash run only the part from the first quote onward:
 
     [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{{PYTHON}}" "{{SCRIPT}}" "<video link or file path>"{{LIBRARY_ARG}}
 
 It accepts one https video link from any public site, or one local video file. The last line it prints is one JSON summary: folder, title, channel, video_id, posted_utc, duration_seconds, frames_kept, frames_dropped_as_duplicates (every dropped frame), frames_by_kind, thinned_stretches, description_chars, chapters, view_count, like_count, tags, comments, pinned_comment, has_speech, language, language_probability, languages_heard (the three top-scoring languages, [code, score] pairs), captions_found, transcription_device, library_fallback, source_kept, index_text (uploader, transcript or none: the text the index follows), voice_filter (default, lowered or null with no audio), voice_filter_kept_seconds, transcript_lines, caption_lines, caption_language, text_warning, language_warning, every_frame_estimate (each figure rough: frames, storage_bytes before identical frames are set aside, sheets, seconds_at_least for the capture alone; null when the video reports no frame rate), every_frame (null on a normal run; after an every-frame run: frames_decoded, kept, set_aside, set_aside_runs, renamed, storage_bytes, sheets, set_aside_sheets). A non-zero exit prints one line saying why, a certificate failure included: report that line as it is and stop, and never work around it. Add `--system-certs` only when the user says their network uses its own certificates.
+
+The commands `PLAYLIST.md` uses, in the same form:
+
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{{PYTHON}}" "{{SCRIPT}}" "<playlist link>" --list-playlist{{LIBRARY_ARG}}
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{{PYTHON}}" "{{SCRIPT}}" "<playlist link>" --playlist{{LIBRARY_ARG}}
 
 Purpose. When the user's request does not name the purpose (a model, a person, teaching or curiosity), ask once, in one line, while the tool runs: is this for a model to learn from (Model learning), for a person to learn from, to teach others, or curiosity? When the answer is a model, or the user says "Model learning", read `MODEL-LEARNING.md` beside this file and follow it for the rest of the run. Model learning starts on the user's word alone.
 
@@ -111,6 +118,10 @@ When the user wants something for a reader (a brief, guide, handout, write-up, b
     [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{{PYTHON}}" "{{BRIEF_SCRIPT}}" "<page.html>" --pdf
 
 `--docx` makes the Word file. It writes the file beside the page under the page's name and prints its path; a non-zero exit prints one line saying why.
+
+A playlist's book, which `PLAYLIST.md` section 7 has you make, uses the same script on the book page, with the look the user chose:
+
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{{PYTHON}}" "{{BRIEF_SCRIPT}}" "<playlist folder>\book.html" --book <white or black>
 
 ## Rules
 

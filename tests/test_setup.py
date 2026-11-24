@@ -91,6 +91,22 @@ class SetupTests(unittest.TestCase):
             self.assertIn(f"`{self.learn}`, and your tree there is `{tree}\\`.", skill)
             self.assertNotIn("{{", skill)
 
+    def test_the_playlist_file_is_installed_and_the_playlist_commands_carry_real_paths(self):
+        code, out = self.run_setup()
+        self.assertEqual(code, 0, out)
+        source = (ROOT / "skill" / "PLAYLIST.md").read_bytes()
+        command = (f'[Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{ROOT / ".venv" / "Scripts" / "python.exe"}" '
+                   f'"{ROOT / "watch_video.py"}" "<playlist link>" --{{}} --library "{self.library}"')
+        for home in (self.claude, self.codex):
+            folder = home / "skills" / "watch-video"
+            self.assertEqual((folder / "PLAYLIST.md").read_bytes(), source)
+            skill = (folder / "SKILL.md").read_text(encoding="utf-8")
+            for flag in ("list-playlist", "playlist"):
+                self.assertIn(f"\n    {command.format(flag)}\n", skill)
+            self.assertIn("read `PLAYLIST.md` beside this file", skill)
+            self.assertIn(f'\n    [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{ROOT / ".venv" / "Scripts" / "python.exe"}" '
+                          f'"{ROOT / "make_brief.py"}" "<playlist folder>\\book.html" --book <white or black>\n', skill)
+
     def test_without_learning_dir_the_skill_says_none_is_set(self):
         code, out = self.run_setup(learning=False)
         self.assertEqual(code, 0, out)

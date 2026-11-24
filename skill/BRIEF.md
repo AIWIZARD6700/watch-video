@@ -111,6 +111,10 @@ A working brief or a full treatment then carries two sections before Sources. Co
 
 The brief is done when every claim carries a citation with its time linked where the site allows, every entry says how sure it is and why it matters, every claim about two moments shows both frames, in a working brief or a full treatment Connections and Easter eggs each hold their entries or "none found", every video in Sources is cited at least once, Sources and "Still unknown" close it, the file the user chose exists (the path the script printed, or the `.md` file), and you have looked at every page of it.
 
+### A playlist's book
+
+A playlist's book (`PLAYLIST.md` section 7) keeps this file's rules for pictures (the figure, its caption, `pictures\`), links (the head's two lines, time links, a description's link as plain text in `<code>`), sources (named in the sentence that uses them, with the book's references as its Sources) and the page check, which for a book is the look `PLAYLIST.md` section 7 sets out, in place of "look at every page" (on your own pages, a page that ends a chapter or a part may end part empty). "Only the cover forces a new page" and "Ask before passing ten pages" do not apply: each chapter starts on its own page, and a book is as long as its playlist. Nor do Look's colours and margin table, the length rates, Structure by purpose, or the Sources and "Still unknown" endings: the tool sets the book's look, white or black, and `PLAYLIST.md` sets its parts.
+
 ## 4. Report
 
 Give the user the path of the file they chose, the videos it drew on, and what is in "Still unknown".

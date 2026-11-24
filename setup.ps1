@@ -13,7 +13,7 @@ Sets up watch-video on this Windows machine. Safe to run again.
 
 What it changes: creates .venv here; installs Python 3.13 and ffmpeg with winget only if they are missing;
 writes <agent home>\skills\watch-video (SKILL.md, with the paths of this folder's Python, watch_video.py and
-make_brief.py and the knowledge home filled in, BRIEF.md and MODEL-LEARNING.md; an existing file that differs is
+make_brief.py and the knowledge home filled in, BRIEF.md, MODEL-LEARNING.md and PLAYLIST.md; an existing file that differs is
 backed up beside it first); creates folders and an empty craft index under -LearningDir and never overwrites a file
 there; with -Pointer, changes only the marked block of each instruction file, after a backup beside it.
 #>
@@ -122,6 +122,9 @@ if (Test-Path -LiteralPath $briefFile) { $brief = [IO.File]::ReadAllText($briefF
 $modelLearningFile = Join-Path $root 'skill\MODEL-LEARNING.md'
 $modelLearning = $null
 if (Test-Path -LiteralPath $modelLearningFile) { $modelLearning = [IO.File]::ReadAllText($modelLearningFile, $utf8) } else { Say 'skill\MODEL-LEARNING.md is missing from this checkout, so MODEL-LEARNING.md is not installed. Get a newer copy of the repository.' }
+$playlistFile = Join-Path $root 'skill\PLAYLIST.md'
+$playlist = $null
+if (Test-Path -LiteralPath $playlistFile) { $playlist = [IO.File]::ReadAllText($playlistFile, $utf8) } else { Say 'skill\PLAYLIST.md is missing from this checkout, so PLAYLIST.md is not installed. Get a newer copy of the repository.' }
 $homes = @{ claude = $ClaudeHome; codex = $CodexHome }
 $trees = @{ claude = 'Claude'; codex = 'Codex' }
 function Install-File($file, $text) {
@@ -140,6 +143,7 @@ foreach ($a in $agents) {
     Install-File (Join-Path $skills 'watch-video\SKILL.md') $skill.Replace('{{KNOWLEDGE_HOME}}', $homeLine)
     if ($null -ne $brief) { Install-File (Join-Path $skills 'watch-video\BRIEF.md') $brief }
     if ($null -ne $modelLearning) { Install-File (Join-Path $skills 'watch-video\MODEL-LEARNING.md') $modelLearning }
+    if ($null -ne $playlist) { Install-File (Join-Path $skills 'watch-video\PLAYLIST.md') $playlist }
     Say "skill written for ${a}: watch-video, in $skills"
 }
 

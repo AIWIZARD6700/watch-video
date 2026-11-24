@@ -17,13 +17,13 @@ real_check_source_url = watch_video.check_source_url
 real_check_connect = watch_video.Guard.check_connect
 
 
-def check_source_url(url):
+def check_source_url(url, *args, **kwargs):
     try:
         if watch_video.urlparse(url).hostname == PERMITTED:
             return url
     except ValueError:
         pass
-    return real_check_source_url(url)
+    return real_check_source_url(url, *args, **kwargs)
 
 
 def check_connect(guard, sock, address):

@@ -9,6 +9,7 @@ Classes:
   PipelineTest      the real script on no-audio fixtures and with a faked yt-dlp (no Whisper, fast)
   WatchVideoTest    the real command line on the speech fixture (uses Whisper; first-ever run downloads the model)
   EveryFrameTest    --every-frame: the estimate, the set-aside rule, the real command line, the free-space floors
+  PlaylistTest      --list-playlist and --playlist through main with a faked yt-dlp (the cap test lists with the real one)
 
 Library for runs: _scratch-library\\_test\\<name>; each test folder is recreated fresh and left in place afterwards.
 """
@@ -3013,7 +3014,9 @@ class SiteTextTest(unittest.TestCase):
         self.assertEqual(list(lib.iterdir()), [])
 
     def test_a_reported_length_or_size_over_the_cap_is_refused_before_the_download(self):
-        for extra, line in (({"duration": 6 * 3600 + 1}, "cap is 6 hours"), ({"filesize": 5 * 10**9}, "cap is 4 GB")):
+        for extra, line in (({"duration": 6 * 3600 + 1}, "cap is 6 hours"), ({"filesize": 5 * 10**9}, "cap is 4 GB"),
+                            ({"duration": 10**400}, "error: the site reports a length for this video that is not a "
+                                                    "number of seconds under the cap; the cap is 6 hours\n")):
             lib = fresh("site-reported")
             with mock.patch("yt_dlp.YoutubeDL", fake_ydl({"id": "1", "title": "t", "extractor_key": "Generic", **extra},
                                                          forbid_download=True)):
@@ -3021,6 +3024,7 @@ class SiteTextTest(unittest.TestCase):
             self.assertEqual(code, 1, extra)
             self.assertIn(line, err)
             self.assertNotIn("unexpected", err)
+            self.assertNotIn("Traceback", err)
             self.assertEqual(list(lib.iterdir()), [])
 
 
@@ -3931,6 +3935,597 @@ class StretchTest(unittest.TestCase):
         self.assertEqual(s["capture_seconds"], seconds)
         self.assertEqual(re.findall(r"^stretch captured in (\d+) s$", err, re.M), [str(seconds)])
         self.assertLess(seconds, 3, "the publish is not counted")
+
+
+# ---------- PlaylistTest: --list-playlist and --playlist, through main with a faked yt-dlp ----------
+
+PL_LINK = "https://www.youtube.com/playlist?list=PLabc"
+SITE_LIST = "https://videos.example/list"
+ID1, ID2 = "abcDEF12345", "xyzXYZ98765"
+
+
+def yt_entry(video_id, **extra):
+    return {"_type": "url", "url": f"https://www.youtube.com/watch?v={video_id}", "id": video_id,
+            "title": f"T {video_id}", "duration": 10, **extra}
+
+
+def site_entry(n, host="videos.example", **extra):
+    return {"_type": "url", "url": f"https://{host}/v/{n}", "id": str(n), "title": f"T {n}", **extra}
+
+
+def pages_ydl(pages, calls, videos=None):
+    """A stand-in for yt_dlp.YoutubeDL that answers each link from pages ({link: info}) and refuses any other; the
+    download copies videos.get(link, STATIC). calls receives (kind, link, options) for every use."""
+    class Pages(fake_ydl({})):
+        def extract_info(self, url, download=False):
+            calls.append(("extract", url, self.opts))
+            if url not in pages:
+                raise yt_dlp.utils.DownloadError(f"ERROR: the fake has no page at {url}")
+            return json.loads(json.dumps(pages[url]))  # a fresh copy each time, as a site's answer is
+
+        def download(self, urls):
+            calls.append(("download", urls[0], self.opts))
+            if not self.opts.get("skip_download"):
+                shutil.copy((videos or {}).get(urls[0], STATIC), Path(self.opts["outtmpl"]).parent / "video.mp4")
+    return Pages
+
+
+class PlaylistTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        build_fixtures()
+
+    def run_list(self, lib, pages, *flags, link=PL_LINK, videos=None, code=0):
+        """main with the faked site; returns (summary or None, calls, stderr)."""
+        calls = []
+        with mock.patch("yt_dlp.YoutubeDL", pages_ydl(pages, calls, videos)):
+            got, out, err = run_main(link, "--library", str(lib), *flags)
+        self.assertEqual(got, code, err)
+        return (json.loads(out.strip().splitlines()[-1]) if code == 0 else None), calls, err
+
+    def youtube(self, *entries):
+        pages = {PL_LINK: {"_type": "playlist", "id": "PLabc", "title": "My list", "extractor_key": "YoutubeTab",
+                           "entries": list(entries)}}
+        for e in entries:
+            pages[f"https://www.youtube.com/watch?v={e['id']}"] = {"id": e["id"], "title": e["title"], "channel": "Chan",
+                                                                 "extractor_key": "Youtube"}
+        return pages
+
+    def site(self, *entries):
+        pages = {SITE_LIST: {"_type": "playlist", "id": "l", "title": "Site list", "extractor_key": "Generic",
+                             "entries": list(entries)}}
+        for e in entries:
+            if isinstance(e.get("url"), str):
+                pages[e["url"]] = {"id": e.get("id"), "title": e.get("title"), "uploader": "u",
+                                   "extractor_key": "Generic"}
+        return pages
+
+    def test_only_the_playlist_flags_take_a_playlist_link_and_mixes_and_login_lists_are_refused(self):
+        with self.assertRaisesRegex(wv.WatchError, "playlist and channel links are not supported"):
+            wv.check_source_url(PL_LINK)
+        self.assertEqual(wv.check_source_url(PL_LINK, playlist=True), PL_LINK)
+        for owner in (PL_LINK, f"https://m.youtube.com/watch?v={ID1}&list=PLabc&index=2",
+                      "https://youtube.com/playlist?list=PLabc#x"):
+            self.assertEqual(wv.playlist_link(owner), (PL_LINK, "PLabc", True), owner)
+        self.assertEqual(wv.playlist_link("https://Videos.Example/list?p=1#top"),
+                         ("https://videos.example/list?p=1", None, False))
+        for bad, why in ((f"https://www.youtube.com/watch?list=RDabc{ID1}", "^a YouTube mix"),
+                         ("https://www.youtube.com/playlist?list=WL", "^Watch later and Liked videos need a login"),
+                         ("https://www.youtube.com/playlist?list=LL", "^Watch later and Liked videos need a login"),
+                         (LINK, "^this link is not a playlist"),
+                         (f"https://youtu.be/{ID1}?list=PLabc", "^this link is not a playlist"),
+                         ("https://www.youtube.com/playlist?list=PL%2F..", "^the link's list id is not shaped"),
+                         ("https://www.youtube.com/playlist?list=PLa&list=PLb", "^this link is not a playlist"),
+                         ("https://www.youtube.com/@somebody/playlists", "^playlist and channel links"),
+                         ("https://www.youtube.com/results?search_query=x", "^playlist and channel links"),
+                         ("https://www.youtube.com/feed/subscriptions", "^playlist and channel links"),
+                         ("http://www.youtube.com/playlist?list=PLabc", "^only https links")):
+            with self.assertRaisesRegex(wv.WatchError, why, msg=bad):
+                wv.playlist_link(bad)
+
+    def test_each_refusal_of_the_flags_is_one_line_and_leaves_nothing(self):
+        lib = fresh("pl-refuse")
+        with mock.patch("yt_dlp.YoutubeDL", side_effect=AssertionError("the network layer was reached")):
+            for args, why in (((PL_LINK, "--playlist", "--every-frame"), "do not go with --every-frame or --stretch"),
+                              ((PL_LINK, "--list-playlist", "--stretch", "1", "2", "--rate", "1"), "do not go with"),
+                              ((str(STATIC), "--playlist"), "take a playlist link, not a local file"),
+                              ((LINK, "--list-playlist"), "this link is not a playlist")):
+                code, out, err = run_main(*args, "--library", str(lib))
+                self.assertEqual((code, out), (1, ""), args)
+                self.assertRegex(err.strip().splitlines()[-1], f"^error: .*{why}", args)
+        one = {SITE_LIST: {"id": "1", "title": "t", "uploader": "u", "extractor_key": "Generic"}}  # one video, no list
+        self.run_list(lib, one, "--playlist", link=SITE_LIST, code=1)
+        self.assertEqual(list(lib.iterdir()), [])
+
+    def test_the_list_step_downloads_nothing(self):
+        lib = fresh("pl-list")
+        pages = self.youtube(yt_entry(ID1), yt_entry(ID2, duration=20.5), yt_entry("liveLIVE123", live_status="is_live"),
+                             yt_entry("longLONG123", duration=7 * 3600), yt_entry("noLENGTH123", duration=None),
+                             yt_entry("oddFMTS1234", requested_formats=["x", None, {"filesize": 1}]))
+        s, calls, err = self.run_list(lib, pages, "--list-playlist",
+                                      link=f"https://www.youtube.com/watch?v={ID1}&list=PLabc")
+        self.assertEqual([(k, u) for k, u, _ in calls], [("extract", PL_LINK)], "one listing call, nothing else")
+        self.assertEqual(calls[0][2]["playlistend"], wv.MAX_PLAYLIST_ENTRIES + 1)
+        self.assertEqual(calls[0][2]["extract_flat"], "in_playlist")
+        self.assertIs(calls[0][2]["noplaylist"], False, "a link naming a video and a list lists the list")
+        # the total and the unknown count cover only the four entries --playlist would fetch
+        self.assertEqual((s["playlist_id"], s["title"], s["count"], s["total_seconds"], s["lengths_unknown"]),
+                         ("PLabc", "My list", 6, 40.5, 1))
+        self.assertEqual(s["entries"][1], {"position": 2, "id": ID2, "title": f"T {ID2}", "duration_seconds": 20.5,
+                                           "refused": None})
+        self.assertRegex(s["entries"][2]["refused"], "^live and upcoming streams are not supported")
+        self.assertRegex(s["entries"][3]["refused"], "^the video is 07:00:00 long; the cap is 6 hours$")
+        self.assertEqual([e["id"] for e in s["entries"][2:4]], ["liveLIVE123", "longLONG123"], "a refused entry keeps its id")
+        self.assertIsNone(s["entries"][5]["refused"], "a malformed format list does not end the listing")
+        self.assertEqual(wv.refusal_for({"requested_formats": ["x", None, {"filesize": 5 * 10**9}]}),
+                         "the site reports 5.0 GB for this video; the cap is 4 GB")
+        self.assertEqual(list(lib.iterdir()), [], "the list step writes nothing")
+
+    def test_a_playlist_over_the_cap_is_refused_without_paging_past_it(self):
+        pulled = []
+
+        def entries():
+            for n in range(1000):
+                pulled.append(n)
+                yield site_entry(n)
+
+        def extract(ie, url):  # the real yt-dlp lists it; only the page is faked, and no connection is allowed
+            return {"_type": "playlist", "id": "l", "title": "Long", "entries": entries()}
+        lib = fresh("pl-cap")
+        with mock.patch("yt_dlp.extractor.generic.GenericIE._real_extract", extract), \
+                mock.patch.object(wv, "is_public_address", lambda ip: False), \
+                mock.patch.object(wv, "MAX_PLAYLIST_ENTRIES", 3):
+            for flag in ("--list-playlist", "--playlist"):
+                pulled.clear()
+                code, out, err = run_main(SITE_LIST, "--library", str(lib), flag)
+                self.assertEqual((code, out), (1, ""), err)
+                self.assertEqual(err.strip().splitlines()[-1], "error: this playlist has more than 3 videos; the cap is 3")
+                self.assertEqual(len(pulled), 4, "the cap plus one, never the rest")
+        self.assertEqual(list(lib.iterdir()), [])
+
+    def test_an_entry_on_another_host_is_refused_and_not_visited(self):
+        lib = fresh("pl-host")
+        evil = site_entry(1, host="evil.example")
+        s, calls, err = self.run_list(lib, self.site(evil, site_entry(2)), "--playlist", link=SITE_LIST)
+        self.assertEqual([e["status"] for e in s["entries"]], ["failed", "done"])
+        self.assertEqual(s["entries"][0]["error"], "this entry's link is on evil.example, not on the playlist's host "
+                                                   "videos.example, so it is not followed")
+        self.assertNotIn(evil["url"], [u for _, u, _ in calls], "the other host is never asked for anything")
+        # on YouTube a youtu.be or m. link is the same host; a link elsewhere is not
+        self.assertEqual(wv.entry_link({"_type": "url", "url": f"https://youtu.be/{ID1}", "id": ID1}, "www.youtube.com",
+                                       True), (f"https://www.youtube.com/watch?v={ID1}", ID1, None))
+        with self.assertRaisesRegex(wv.WatchError, "is on evil.example"):
+            wv.entry_link({"_type": "url", "url": f"https://evil.example/watch?v={ID1}", "id": ID1}, "www.youtube.com",
+                          True)
+
+    def test_a_playlist_inside_the_playlist_is_refused(self):
+        lib = fresh("pl-nested")
+        nested = site_entry(1)
+        inner = {"_type": "playlist", "id": "p", "entries": [site_entry(8), site_entry(9)]}
+        flat_list = {"_type": "playlist", "id": "q", "title": "inner", "entries": [site_entry(7)]}
+        odd = {"_type": "odd\n# heading", "url": "https://videos.example/v/6"}
+        pages = self.site(nested, flat_list, site_entry(3), odd)
+        pages[nested["url"]] = inner  # the entry's page is itself a list
+        s, calls, err = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        self.assertEqual([e["status"] for e in s["entries"]], ["failed", "failed", "done", "failed"])
+        self.assertEqual(s["entries"][0]["error"], "this link is a playlist or a page of 2 videos; give a link to one video")
+        self.assertEqual(s["entries"][1]["error"], "this entry is a playlist inside the playlist; only a url or "
+                                                   "url_transparent entry with a link is followed")
+        self.assertEqual(s["entries"][3]["error"], "this entry is a odd # heading entry; only a url or url_transparent "
+                                                   "entry with a link is followed", "one line, whatever the shape says")
+        asked = [u for _, u, _ in calls]
+        for n in (6, 7, 8, 9):
+            self.assertNotIn(f"https://videos.example/v/{n}", asked, "no entry of a list inside the list is visited")
+
+    def test_a_failed_entry_is_recorded_and_the_next_runs(self):
+        lib = fresh("pl-failed")
+        pages = self.youtube(yt_entry(ID1), yt_entry(ID2), yt_entry("liveLIVE123", live_status="is_live"))
+        pages[f"https://www.youtube.com/watch?v={ID1}"]["duration"] = 7 * 3600  # known only once the video is read
+        s, calls, err = self.run_list(lib, pages, "--playlist")
+        self.assertEqual((s["done"], s["reused"], s["failed"], s["stopped"]), (1, 0, 2, None))
+        self.assertEqual(s["entries"][0]["error"], "the video is 07:00:00 long; the cap is 6 hours")
+        self.assertIn("error: entry 1: the video is 07:00:00 long", err)
+        folder = Path(s["playlist_folder"])
+        self.assertEqual(folder.parent, lib)
+        self.assertRegex(folder.name, r"^\d{4}-\d\d-\d\d My list \{playlist PLabc\}$")
+        state = json.loads((folder / "playlist.json").read_text("utf-8"))
+        live = "live and upcoming streams are not supported; give the link once the stream has ended"
+        self.assertEqual([(e["position"], e["id"], e["status"], e["error"]) for e in state["entries"]],
+                         [(1, ID1, "failed", "the video is 07:00:00 long; the cap is 6 hours"), (2, ID2, "done", None),
+                          (3, "liveLIVE123", "failed", live)])
+        md = (folder / "00 playlist.md").read_text("utf-8")
+        video = Path(s["entries"][1]["folder"])
+        self.assertEqual(video.parent, lib, "video folders stay in the library root")
+        self.assertIn(f"2. [T {ID2}](../{video.name.replace(' ', '%20').replace('[', '%5B').replace(']', '%5D')}"
+                      f"/00%20README.md), id `{ID2}` (done)\n", md)
+        self.assertIn(f"1. T {ID1}, id `{ID1}` (failed: the video is 07:00:00 long; the cap is 6 hours)\n", md)
+        self.assertIn(f"3. T liveLIVE123, id `liveLIVE123` (failed: {live})\n", md)
+        self.assertIsNone(wv.find_existing(lib, "PLabc"), "find_existing never takes the playlist folder for a video")
+        self.run_list(fresh("pl-all-failed"), self.youtube(yt_entry(ID1, live_status="is_live")), "--playlist", code=1)
+
+    def test_two_entries_each_end_with_their_own_video_and_nothing_is_left_in_temp_between_them(self):
+        lib, seen, real = fresh("pl-temp"), [], wv.process
+
+        def spy(args, library, fallback, tmp, *a):
+            for earlier in seen:
+                self.assertFalse(earlier.exists(), "the entry before this one left its temp folder")
+            self.assertEqual(list(tmp.iterdir()), [], "an entry starts in an empty temp folder of its own")
+            seen.append(tmp)
+            return real(args, library, fallback, tmp, *a)
+        before = temp_leftovers()
+        videos = {f"https://www.youtube.com/watch?v={ID1}": STATIC, f"https://www.youtube.com/watch?v={ID2}": JITTER}
+        with mock.patch.object(wv, "process", spy):
+            s, calls, err = self.run_list(lib, self.youtube(yt_entry(ID1), yt_entry(ID2)), "--playlist", videos=videos)
+        self.assertEqual(len(seen), 2)
+        lengths = [json.loads((Path(e["folder"]) / "01 transcript" / "transcript.json").read_text("utf-8"))["duration"]
+                   for e in s["entries"]]
+        self.assertEqual([round(x) for x in lengths], [10, 30], "each entry has its own video, not the one before it")
+        self.assertEqual(temp_leftovers() - before, set(), "no downloaded video remains in temp")
+        self.assertEqual(sum(1 for k, _, _ in calls if k == "download"), 2)
+
+    def test_a_youtube_entrys_own_link_is_never_followed_and_it_gets_the_single_runs_folder(self):
+        lib = fresh("pl-yt-link")
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(GOOD_INFO)):
+            code, out, err = run_main(LINK, "--library", str(lib))
+        self.assertEqual(code, 0, err)
+        single = json.loads(out.strip().splitlines()[-1])["folder"]
+        planted = yt_entry(ID2, url=f"https://www.youtube.com/watch?v={ID1}&list=PLabc&x=1")  # its link names another video
+        s, calls, err = self.run_list(lib, self.youtube(yt_entry(ID1), planted), "--playlist")
+        self.assertEqual((s["entries"][0]["status"], s["entries"][0]["folder"]), ("reused", single))
+        self.assertEqual(s["entries"][1]["status"], "done")
+        asked = [u for _, u, _ in calls]
+        self.assertEqual(asked[0], PL_LINK)
+        self.assertNotIn(f"https://www.youtube.com/watch?v={ID1}", asked, "the reused entry is not fetched")
+        self.assertNotIn(planted["url"], asked, "an entry's own link is never followed")
+        self.assertIn(f"https://www.youtube.com/watch?v={ID2}", asked)
+        readme = (Path(s["entries"][1]["folder"]) / "00 README.md").read_text("utf-8")
+        self.assertIn(f"\n- Link or original path: https://www.youtube.com/watch?v={ID2}\n", readme)
+        self.assertTrue(Path(s["entries"][1]["folder"]).name.endswith(f"[{ID2}]"))
+
+    def test_a_non_youtube_entrys_readme_names_the_owners_playlist_link(self):
+        s, calls, err = self.run_list(fresh("pl-readme"), self.site(site_entry(1)), "--playlist", link=SITE_LIST)
+        folder = Path(s["entries"][0]["folder"])
+        readme = (folder / "00 README.md").read_text("utf-8")
+        self.assertIn(f"\n- Link or original path: entry 1 of {SITE_LIST}\n", readme)
+        key = f"Generic:{SITE_LIST}:1:1".encode()  # extractor, the owner's playlist link, the position, the id read
+        self.assertTrue(folder.name.endswith(f"[x-{hashlib.sha256(key).hexdigest()[:16]}]"),
+                        "keyed on the owner's playlist link, never on the entry's link from the page")
+        self.assertTrue(Path(s["playlist_folder"]).name.endswith(
+            "{playlist x-" + hashlib.sha256(SITE_LIST.encode()).hexdigest()[:16] + "}"))
+
+    def test_a_second_run_skips_done_entries(self):
+        lib, pages = fresh("pl-again"), self.site(site_entry(1), site_entry(2))
+        first, _, _ = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        second, calls, err = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        self.assertEqual([e["status"] for e in second["entries"]], ["reused", "reused"])
+        self.assertEqual([e["folder"] for e in second["entries"]], [e["folder"] for e in first["entries"]])
+        self.assertEqual(second["playlist_folder"], first["playlist_folder"])
+        self.assertEqual([k for k, _, _ in calls if k == "download"], [], "nothing is downloaded again")
+        self.assertEqual((second["done"], second["reused"]), (0, 2))
+        shutil.rmtree(Path(first["entries"][1]["folder"]) / wv.DROPPED_DIR)  # one published item missing: not complete
+        third, calls, err = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        self.assertEqual([e["status"] for e in third["entries"]], ["reused", "done"])
+        self.assertTrue((Path(first["entries"][1]["folder"]) / wv.DROPPED_DIR).is_dir())
+
+    def test_a_planted_link_or_path_in_playlist_json_is_not_followed(self):
+        lib, pages = fresh("pl-planted"), self.site(site_entry(1), site_entry(2))
+        first, _, _ = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        state, elsewhere = Path(first["playlist_folder"]) / "playlist.json", fresh("pl-planted-elsewhere")
+        (elsewhere / "00 README.md").write_text("planted", encoding="utf-8")
+        planted = [{"position": n, "id": str(n), "title": "x", "status": "done", "error": None,
+                    "folder": str(elsewhere), "url": "https://evil.example/v", "link": "https://evil.example/v"}
+                   for n in (1, 2)]
+        state.write_text(json.dumps({"link": "https://evil.example/list", "entries": planted}), encoding="utf-8")
+        shutil.rmtree(first["entries"][1]["folder"])  # the file says done; the library says otherwise
+        second, calls, err = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        self.assertEqual([(e["status"], e["folder"]) for e in second["entries"]],
+                         [("reused", first["entries"][0]["folder"]), ("done", first["entries"][1]["folder"])])
+        self.assertNotIn("evil.example", " ".join(u for _, u, _ in calls))
+        self.assertEqual(tree_snapshot(elsewhere), {"00 README.md": sha(elsewhere / "00 README.md")})
+        state.write_bytes(b"\xff not json")  # an unreadable file is as good as none
+        third, _, err = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        self.assertEqual([e["status"] for e in third["entries"]], ["reused", "reused"])
+        self.assertEqual(json.loads(state.read_text("utf-8"))["link"], SITE_LIST)
+
+    def test_the_run_stops_before_an_entry_when_a_drive_is_under_the_floor_and_saves_its_state(self):
+        lib, real, temp = fresh("pl-floor"), wv.free_bytes, Path(tempfile.gettempdir())
+        checks = []
+
+        def free(path):  # room for the first entry; the temp drive is under the floor before the second
+            if Path(path) == temp:
+                checks.append(path)
+                return real(path) if len(checks) == 1 else 10**8
+            return real(path)
+        with mock.patch.object(wv, "free_bytes", free):
+            s, calls, err = self.run_list(lib, self.youtube(yt_entry(ID1), yt_entry(ID2)), "--playlist")
+        self.assertEqual([e["status"] for e in s["entries"]], ["done", "not reached"])
+        self.assertEqual(s["stopped"], "stopped before entry 2: the temp drive has 100 MB free, under the 5.0 GB "
+                                       "floor; run the same command again to go on")
+        state = json.loads((Path(s["playlist_folder"]) / "playlist.json").read_text("utf-8"))
+        self.assertEqual([e["status"] for e in state["entries"]], ["done", "not reached"])
+        # a stop before the first entry is reported the same way: the summary, exit 0
+        with mock.patch.object(wv, "free_bytes", lambda path: 10**8 if Path(path) == temp else real(path)):
+            s, calls, err = self.run_list(fresh("pl-floor-first"), self.youtube(yt_entry(ID1)), "--playlist")
+        self.assertEqual((s["done"], s["reused"], s["failed"], [e["status"] for e in s["entries"]]),
+                         (0, 0, 0, ["not reached"]))
+        self.assertRegex(s["stopped"], "^stopped before entry 1: the temp drive has 100 MB free")
+        self.assertEqual([k for k, _, _ in calls if k == "download"], [])
+
+    def test_a_stop_still_reports_complete_youtube_entries_as_reused_with_their_folders(self):
+        lib, real, temp, id3 = fresh("pl-floor-reused"), wv.free_bytes, Path(tempfile.gettempdir()), "mnoPQR45678"
+        pages = self.youtube(yt_entry(ID1), yt_entry(ID2), yt_entry(id3))
+        first_page = pages.pop(f"https://www.youtube.com/watch?v={ID1}")  # entry 1 fails, entries 2 and 3 complete
+        first, _, _ = self.run_list(lib, pages, "--playlist")
+        self.assertEqual([e["status"] for e in first["entries"]], ["failed", "done", "done"])
+        pages[f"https://www.youtube.com/watch?v={ID1}"] = first_page
+        with mock.patch.object(wv, "free_bytes", lambda path: 10**8 if Path(path) == temp else real(path)):
+            s, calls, err = self.run_list(lib, pages, "--playlist")  # stopped before entry 1
+        want = [("not reached", None), ("reused", first["entries"][1]["folder"]), ("reused", first["entries"][2]["folder"])]
+        self.assertEqual([(e["status"], e["folder"]) for e in s["entries"]], want)
+        self.assertEqual((s["done"], s["reused"], s["failed"]), (0, 2, 0))
+        self.assertRegex(s["stopped"], "^stopped before entry 1: ")
+        self.assertEqual(calls, [c for c in calls if c[1] == PL_LINK], "only the listing was asked for")
+        folder = Path(s["playlist_folder"])
+        state = json.loads((folder / "playlist.json").read_text("utf-8"))
+        self.assertEqual([e["status"] for e in state["entries"]], ["not reached", "reused", "reused"])
+        md = (folder / "00 playlist.md").read_text("utf-8").splitlines()
+        for n in (1, 2):
+            name = Path(first["entries"][n]["folder"]).name
+            self.assertIn(f"](../{wv.quote(name)}/00%20README.md), id `", md[4 + n])
+            self.assertTrue(md[4 + n].endswith("(reused)"), md[4 + n])
+        self.assertTrue(md[4].endswith("(not reached)"), md[4])
+
+    def test_one_malformed_listed_entry_refuses_itself_only(self):
+        bad = [yt_entry("infLENGTH12", duration=float("inf")), yt_entry("bigLENGTH12", duration=1e308),
+               yt_entry("nanLENGTH12", duration=float("nan")), yt_entry("oddFORMATS1", requested_formats=5),
+               yt_entry("hugeLENGTH1", duration=10**400),  # a whole number math.isfinite cannot take
+               yt_entry("infSIZE1234", requested_formats=[{"filesize": float("inf")}]),
+               yt_entry("emptyFMTS12", requested_formats=[], filesize=5 * 10**9),  # falls back to the entry's size
+               yt_entry("hugeThenDec", requested_formats=[{"filesize": 10**400}, {"filesize": 1.5}]),
+               yt_entry("decThenHuge", requested_formats=[{"filesize": 1.5}, {"filesize": 10**400}])]
+        s, calls, err = self.run_list(fresh("pl-malformed"), self.youtube(yt_entry(ID1), *bad), "--list-playlist")
+        self.assertNotIn("unexpected", err)
+        line = "the site reports a length for this video that is not a number of seconds under the cap; the cap is 6 hours"
+        self.assertEqual([(e["id"], e["refused"], e["duration_seconds"]) for e in s["entries"]],
+                         [(ID1, None, 10), ("infLENGTH12", line, None), ("bigLENGTH12", line, None),
+                          ("nanLENGTH12", line, None), ("oddFORMATS1", None, 10), ("hugeLENGTH1", line, None),
+                          ("infSIZE1234", "the site reports a size far over the cap for this video; the cap is 4 GB", 10),
+                          ("emptyFMTS12", "the site reports 5.0 GB for this video; the cap is 4 GB", 10),
+                          ("hugeThenDec", "the site reports a size far over the cap for this video; the cap is 4 GB", 10),
+                          ("decThenHuge", "the site reports a size far over the cap for this video; the cap is 4 GB", 10)])
+        self.assertEqual((s["count"], s["total_seconds"]), (10, 20))
+        self.assertEqual(wv.refusal_for({"requested_formats": [{"filesize": 1e308}, {"filesize": 1e308}]}),
+                         "the site reports a size far over the cap for this video; the cap is 4 GB")
+
+    def test_a_refusal_line_is_cut_where_it_is_stored(self):
+        host = ".".join(["a" * 60] * 4) + ".example"
+        s, calls, err = self.run_list(fresh("pl-long-line"), self.site(site_entry(1, host=host)), "--list-playlist",
+                                      link=SITE_LIST)
+        self.assertEqual(len(s["entries"][0]["refused"]), wv.TITLE_CHARS)
+        self.assertTrue(s["entries"][0]["refused"].startswith("this entry's link is on aaaa"))
+
+    def test_a_folder_planted_under_a_playlist_file_ends_the_run_with_one_line(self):
+        lib, pages = fresh("pl-planted-dir"), self.site(site_entry(1))
+        first, _, _ = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        folder = Path(first["playlist_folder"])
+        for name in ("playlist.json", "00 playlist.md"):
+            (folder / name).unlink()
+            (folder / name).mkdir()
+            _, _, err = self.run_list(lib, pages, "--playlist", link=SITE_LIST, code=1)
+            self.assertRegex(err.strip().splitlines()[-1], rf"^error: could not put {re.escape(str(folder / name))} in "
+                                                           r"place \(\w+\); move what is there and run again$")
+            self.assertNotIn("unexpected", err)
+            self.assertEqual([p.name for p in folder.iterdir() if p.name.endswith(".tmp")], [], "no fresh file is left")
+            (folder / name).rmdir()
+
+    def test_a_junction_under_the_playlist_marker_is_skipped_and_nothing_is_written_into_its_target(self):
+        lib, outside = fresh("pl-junction"), fresh("pl-junction-target")
+        junction = lib / "2020-01-01 My list {playlist PLabc}"
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(outside)], capture_output=True)
+        if made.returncode or not junction.is_junction():
+            self.skipTest(f"a junction could not be made here (mklink exit {made.returncode})")
+        self.addCleanup(os.rmdir, junction)  # removes the junction itself, never its target
+        s, calls, err = self.run_list(lib, self.youtube(yt_entry(ID1)), "--playlist")
+        folder = Path(s["playlist_folder"])
+        self.assertNotEqual(folder, junction)
+        self.assertFalse(folder.is_junction())
+        self.assertTrue((folder / "playlist.json").is_file())
+        self.assertEqual(list(outside.iterdir()), [], "nothing is written into the junction's target")
+
+    def test_an_entry_from_another_site_gets_its_captions(self):
+        pages = self.site(site_entry(1))
+        pages["https://videos.example/v/1"]["subtitles"] = {"en": [{}]}
+        s, calls, err = self.run_list(fresh("pl-captions"), pages, "--playlist", link=SITE_LIST)
+        self.assertEqual(s["entries"][0]["status"], "done")
+        self.assertEqual([u for k, u, o in calls if k == "download" and o.get("skip_download")],
+                         ["https://videos.example/v/1"], "the captions were asked for")
+        # comments are YouTube's alone for any one video, so another site's entry is asked for none, as its video is
+        self.assertEqual([u for k, u, o in calls if o.get("getcomments")], [])
+
+    def test_two_entries_whose_pages_report_one_id_get_two_folders_each_with_its_own_video(self):
+        second = site_entry(2)
+        del second["id"]  # an entry from another site with no listed id is followed
+        pages = self.site(site_entry(1), second)
+        for n in (1, 2):
+            pages[f"https://videos.example/v/{n}"]["id"] = "same"  # a site-made id that repeats
+        videos = {"https://videos.example/v/1": STATIC, "https://videos.example/v/2": JITTER}
+        s, calls, err = self.run_list(fresh("pl-same-id"), pages, "--playlist", link=SITE_LIST, videos=videos)
+        self.assertEqual([(e["status"], e["id"]) for e in s["entries"]], [("done", "1"), ("done", None)])
+        folders = [Path(e["folder"]) for e in s["entries"]]
+        self.assertNotEqual(folders[0], folders[1])
+        lengths = [json.loads((f / "01 transcript" / "transcript.json").read_text("utf-8"))["duration"] for f in folders]
+        self.assertEqual([round(x) for x in lengths], [10, 30])
+        state = json.loads((Path(s["playlist_folder"]) / "playlist.json").read_text("utf-8"))
+        self.assertIsNone(state["entries"][1]["id"])
+
+    def test_entry_links_breaking_the_owners_rules_are_refused_and_not_visited(self):
+        bad = [{"_type": "url", "url": u, "id": str(n), "title": "t"} for n, u in enumerate((
+            "http://videos.example/v/1", "https://videos.example:8443/v/2", "https://u:p@videos.example/v/3",
+            "https://10.0.0.1/v/4"), 1)]
+        pages = self.site(*bad, site_entry(5))
+        s, calls, err = self.run_list(fresh("pl-entry-rules"), pages, "--playlist", link=SITE_LIST)
+        self.assertEqual([e["status"] for e in s["entries"]], ["failed"] * 4 + ["done"])
+        for e, why in zip(s["entries"], ("only https links", "port 8443", "username or password", "IP address")):
+            self.assertIn(why, e["error"])
+        asked = [u for _, u, _ in calls]
+        for b in bad:
+            self.assertNotIn(b["url"], asked)
+
+    def test_a_youtube_entry_without_an_11_character_id_is_refused(self):
+        odd = [{"_type": "url", "url": f"https://www.youtube.com/watch?v={v}", "id": v, "title": "t"}
+               for v in ("short", "abcDEF123456", "abcDEF1234!", "abc/EF12345")]
+        pages = self.youtube(yt_entry(ID1))
+        pages[PL_LINK]["entries"] += odd
+        s, calls, err = self.run_list(fresh("pl-yt-ids"), pages, "--list-playlist")
+        self.assertIsNone(s["entries"][0]["refused"])
+        for e in s["entries"][1:]:
+            self.assertEqual(e["refused"], "this entry has no YouTube video id (11 letters, digits, - or _)")
+            self.assertIsNone(e["id"])
+
+    def test_the_temp_folder_is_gone_after_an_entry_that_failed(self):
+        bad = LIB / "not-a-video.mp4"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_bytes(b"not a video")
+        seen, real = [], wv.process
+
+        def spy(args, library, fallback, tmp, *a):
+            seen.append(tmp)
+            return real(args, library, fallback, tmp, *a)
+        before = temp_leftovers()
+        with mock.patch.object(wv, "process", spy):
+            s, calls, err = self.run_list(fresh("pl-fail-temp"), self.youtube(yt_entry(ID1), yt_entry(ID2)),
+                                          "--playlist", videos={f"https://www.youtube.com/watch?v={ID1}": bad})
+        self.assertEqual([e["status"] for e in s["entries"]], ["failed", "done"])
+        self.assertRegex(s["entries"][0]["error"], "^ffprobe could not read the video")
+        self.assertFalse(seen[0].exists(), "the failed entry's temp folder, with its download, is gone")
+        self.assertEqual(temp_leftovers() - before, set())
+
+    def test_a_hostile_title_is_escaped_in_the_playlist_index_and_cut(self):
+        hostile = "# Top [a](https://evil.example/x) ![i](p.png) <b>‮bad\n## next"
+        pages = self.site(site_entry(1, title=hostile + " entry"))
+        pages[SITE_LIST]["title"] = hostile + "x" * 1000
+        s, calls, err = self.run_list(fresh("pl-hostile"), pages, "--playlist", link=SITE_LIST)
+        folder = Path(s["playlist_folder"])
+        md = (folder / "00 playlist.md").read_text("utf-8")
+        self.assertTrue(md.startswith("# \\# Top \\[a\\]\\(https://evil.example/x\\) \\!\\[i\\]\\(p.png\\) \\<b\\> bad "
+                                      "\\#\\# next"), md[:120])
+        self.assertNotIn("](https://evil", md)
+        self.assertNotIn("![", md)
+        self.assertNotIn("‮", md)
+        self.assertEqual(len([x for x in md.splitlines() if x.startswith("#")]), 1, "one heading only")
+        self.assertIn("1. [\\# Top \\[a\\]", md)
+        self.assertEqual(len(s["title"]), wv.TITLE_CHARS)
+        self.assertEqual(json.loads((folder / "playlist.json").read_text("utf-8"))["title"], s["title"])
+
+    def test_the_playlist_files_are_never_written_through_a_planted_link(self):
+        lib, pages = fresh("pl-hardlink"), self.site(site_entry(1))
+        first, _, _ = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        folder, outside = Path(first["playlist_folder"]), fresh("pl-hardlink-outside")
+        targets = {}
+        for name in ("00 playlist.md", "playlist.json", f".playlist.json.{os.getpid()}.tmp"):
+            target = outside / f"target {len(targets)}.txt"
+            target.write_text("keep me", encoding="utf-8")
+            (folder / name).unlink(missing_ok=True)
+            os.link(target, folder / name)  # a hard link under the name the tool writes
+            targets[name] = target
+        second, _, _ = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        for name, target in targets.items():
+            self.assertEqual(target.read_text("utf-8"), "keep me", name)
+        self.assertTrue((folder / "00 playlist.md").read_text("utf-8").startswith("# Site list\n"))
+        self.assertEqual(json.loads((folder / "playlist.json").read_text("utf-8"))["link"], SITE_LIST)
+        self.assertEqual(second["playlist_folder"], str(folder))
+
+    def test_a_long_emoji_title_keeps_the_playlist_folder_inside_the_path_limit(self):
+        pages = self.site(site_entry(1))
+        pages[SITE_LIST]["title"] = "\U0001f600" * 80
+        s, calls, err = self.run_list(fresh("pl-emoji"), pages, "--playlist", link=SITE_LIST)
+        folder = Path(s["playlist_folder"])
+        self.assertTrue(folder.name.startswith(f"{date.today().isoformat()} {'\U0001f600' * wv.PLAYLIST_TITLE_CHARS} {{"))
+        for name in ("00 playlist.md", "playlist.json"):
+            path = folder / name
+            self.assertTrue(path.is_file())
+            self.assertLessEqual(len(str(path).encode("utf-16-le")) // 2 + 30, wv.MAX_PATH, "room for a temp name too")
+
+    def test_a_shells_active_characters_never_reach_a_folder_name(self):
+        hostile, kept = "a$(Start-Process calc) `b' 100% ’c”", "a(Start-Process calc) b 100 c"
+        lib = fresh("shell-chars")
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl({**GOOD_INFO, "title": hostile, "channel": "C$h`a'n%"})):
+            code, out, err = run_main(LINK, "--library", str(lib))
+        self.assertEqual(code, 0, err)
+        folder = Path(json.loads(out.strip().splitlines()[-1])["folder"])
+        self.assertEqual(folder.name, f"{date.today().isoformat()} Chan - {kept} [{ID1}]")
+        pages = self.site(site_entry(1))
+        pages[SITE_LIST]["title"] = hostile
+        s, calls, err = self.run_list(lib, pages, "--playlist", link=SITE_LIST)
+        self.assertTrue(Path(s["playlist_folder"]).name.startswith(f"{date.today().isoformat()} {kept} {{playlist "))
+        for name in [folder.name, Path(s["playlist_folder"]).name] + [Path(e["folder"]).name for e in s["entries"]]:
+            self.assertFalse(set("$`'%‘’‚‛“”„") & set(name), name)
+        self.assertEqual(wv.clean("a‘’‚‛“”„b", 80), "ab")
+        old = lib / "2020-01-01 C$h - a$b `c' 5% [zzzOLD12345]"  # a folder made before these were dropped
+        old.mkdir()
+        self.assertEqual(wv.find_existing(lib, "zzzOLD12345"), old)
+
+
+class PlaylistSiteTest(unittest.TestCase):
+    """--list-playlist and --playlist through the real yt-dlp against the local test site (AnySiteTest's rules)."""
+
+    @classmethod
+    def setUpClass(cls):
+        build_fixtures()
+
+    def site(self, routes, addr="127.0.0.1"):
+        s = Site(addr, routes)
+        self.addCleanup(s.close)
+        return s
+
+    def test_a_feed_on_the_local_site_is_listed_and_fetched_and_a_page_of_two_videos_is_not_followed(self):
+        routes = {"/a.mp4": mp4_route(), "/b.mp4": mp4_route()}
+        site = self.site(routes)
+        items = "".join(f"<item><title>Clip {n}</title><link>{site.base}/{n}.mp4</link></item>" for n in "ab")
+        routes["/feed"] = (200, {"Content-Type": "application/rss+xml"},
+                           f"<?xml version='1.0'?><rss version='2.0'><channel><title>Feed</title>{items}</channel></rss>"
+                           .encode())
+        routes["/two"] = (200, {"Content-Type": "text/html"},
+                          b'<html><head><title>Two</title></head><body><video src="/a.mp4"></video>'
+                          b'<video src="/b.mp4"></video></body></html>')
+        lib, before = fresh("pl-site"), temp_leftovers()
+        with permitted():
+            code, out, err = run_main(f"{site.base}/feed", "--library", str(lib), "--list-playlist")
+            self.assertEqual(code, 0, err)
+            listed = json.loads(out.strip().splitlines()[-1])
+            self.assertEqual([(e["title"], e["id"], e["refused"]) for e in listed["entries"]],
+                             [("Clip a", None, None), ("Clip b", None, None)], "url_transparent entries, no listed id")
+            self.assertEqual([p for p in site.hits if p.endswith(".mp4")], [], "the list visits no entry")
+            code, out, err = run_main(f"{site.base}/feed", "--library", str(lib), "--playlist")
+            self.assertEqual(code, 0, err)
+            s = json.loads(out.strip().splitlines()[-1])
+            self.assertEqual([e["status"] for e in s["entries"]], ["done", "done"])
+            self.assertIn("/a.mp4", site.hits)
+            self.assertIn("/b.mp4", site.hits)
+            readme = (Path(s["entries"][1]["folder"]) / "00 README.md").read_text("utf-8")
+            self.assertIn(f"\n- Link or original path: entry 2 of {site.base}/feed\n", readme)
+            code, out, err = run_main(f"{site.base}/two", "--library", str(lib), "--list-playlist")
+            self.assertEqual(code, 0, err)
+        two = json.loads(out.strip().splitlines()[-1])
+        self.assertEqual([e["refused"] for e in two["entries"]],
+                         ["this entry is a video the listing read in full, with no link to follow; only a url or "
+                          "url_transparent entry with a link is followed"] * 2)
+        self.assertEqual(temp_leftovers() - before, set())
+
+    def test_a_listing_redirected_to_a_private_address_is_refused_with_the_guards_line(self):
+        other = self.site({"/feed": (200, {"Content-Type": "application/rss+xml"},
+                                     b"<?xml version='1.0'?><rss version='2.0'><channel><title>F</title>"
+                                     b"<item><title>x</title><link>https://videos.example/x.mp4</link></item>"
+                                     b"</channel></rss>")}, "127.0.0.2")
+        site = self.site({"/list": (302, {"Location": f"{other.base}/feed"}, b"")})
+        lib = fresh("pl-site-redirect")
+        with permitted():
+            code, out, err = run_main(f"{site.base}/list", "--library", str(lib), "--list-playlist")
+        self.assertEqual((code, out), (1, ""), err)
+        self.assertRegex(err.strip().splitlines()[-1],
+                         r"^error: refused a connection to 127\.0\.0\.2 \(127\.0\.0\.2\): it is not a public internet address$")
+        self.assertEqual(other.hits, [], "the private address was never reached")
+        self.assertEqual(list(lib.iterdir()), [])
 
 
 if __name__ == "__main__":

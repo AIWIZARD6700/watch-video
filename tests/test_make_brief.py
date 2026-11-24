@@ -8,8 +8,10 @@ Each test writes a page and its pictures folder into a fresh temporary folder wh
 The tests that run Microsoft Edge are skipped, with the reason, on a machine without it.
 """
 import contextlib
+import hashlib
 import http.server
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -96,6 +98,56 @@ PASSING_SHAPES = {
     "an ISO-2022-JP charset": lambda r: page_html(f'<p x="\x1b$B"\x1b(B y="><img src={r}/Q.png>">x</p>').replace(
         '<meta charset="utf-8">', '<meta charset="iso-2022-jp">'),
 }
+
+
+# the existing fixture pages, each rebuilt byte for byte as make_brief.py at 3f795ee rebuilt it (GOLDEN, below)
+GOLDEN_PAGES = {
+    "full body": page_html(FULL_BODY),
+    **{f"shape: {why}": shape("http://127.0.0.1:9") for why, shape in PASSING_SHAPES.items()},
+    **{f"hidden {src}": page_html(f'<p>x</p><!--> <img src="{src}"> --><![CDATA[ x><img src="{src}"> ]]>')
+       for src in ("file://unc.invalid/share/U.jpg", r"\\unc.invalid\share\F.jpg")},
+    "escaping": page_html(f'<h1>Less &lt; more</h1><p>&lt;img src="file://unc.invalid/share/x.png"&gt;</p>'
+                          f'<img src="pictures/{PICTURE.replace(" ", "%20")}" alt=\'a "quote" &gt; here\'>'),
+    "links": page_html('<p><a href="javascript:alert(1)">JS words</a> and <a href="file://unc.invalid/s/x">'
+                       'file words</a> and <a href="HTTPS://e.example/a">web words</a></p>'),
+    "direction": page_html(f'<div dir="rtl"><h2>{ARABIC}</h2><p>{ARABIC} 2</p><p dir="ltr">left</p></div><p>after</p>'),
+    "dropped attributes": page_html('<p onclick="x()" class="a b" title="t" data-x="1">kept</p>'),
+}
+GOLDEN = {  # SHA-256 of rebuild()'s output for each page above, taken with make_brief.py at 3f795ee
+    "full body": "5635027cc60e15704342cf93ed0b3e568066a472c1d3fa85a0d03457b554738d",
+    "shape: text before the policy line": "60a88d54c6178dbe007c1b2b8dd9b00ef51556e6403bb0f2b0d123239e922028",
+    "shape: a comment opened with <!-->": "7355040d4b9bd169a82631d4d274c5102205c8334435948ac76c50ecb87b2847",
+    "shape: a comment closed with --!>": "7355040d4b9bd169a82631d4d274c5102205c8334435948ac76c50ecb87b2847",
+    "shape: CDATA": "7355040d4b9bd169a82631d4d274c5102205c8334435948ac76c50ecb87b2847",
+    "shape: an ISO-2022-JP charset": "7355040d4b9bd169a82631d4d274c5102205c8334435948ac76c50ecb87b2847",
+    "hidden file://unc.invalid/share/U.jpg": "7355040d4b9bd169a82631d4d274c5102205c8334435948ac76c50ecb87b2847",
+    "hidden \\\\unc.invalid\\share\\F.jpg": "7355040d4b9bd169a82631d4d274c5102205c8334435948ac76c50ecb87b2847",
+    "escaping": "ca4cabb7464859fa285d26511a6bfbf990583f68f4df168b576e92ca3ff128f5",
+    "links": "3a84ec26442eafcf6187bbab3de09319cadc899ba4df71566c13b8cd1bf46c56",
+    "direction": "2c17a5032c9993443688c9c559715e31e5a9381a83cdf0d503ac0a622bbcf72d",
+    "dropped attributes": "b21a8ae35584fa9c82fe811add6484aa8ed397737bafe9616a8dabd31fdbdead",
+}
+
+
+def chapter_body(nn, paragraphs=3):
+    return (f'<h2 id="ch{nn}">Video {nn}: Less &lt; more</h2><p>Chan, <code>https://youtu.be/abcDEF12345</code></p>'
+            f'<h3>The lesson</h3>' + "".join(f"<p>Point {k} of video {nn}, with its time.</p>" for k in range(paragraphs))
+            + f'<figure><img src="pictures/{PICTURE.replace(" ", "%20")}"><figcaption>V{nn} 00:12</figcaption></figure>'
+            + "<h3>What I did not read</h3><p>Nothing.</p>")
+
+
+def fake_pdf(objects, root):
+    """A PDF of numbered dictionary objects with one classic xref table, as Edge writes them."""
+    out, offsets = bytearray(b"%PDF-1.4\n"), {}
+    for num, body in objects.items():
+        offsets[num] = len(out)
+        out += f"{num} 0 obj\n{body}\nendobj\n".encode()
+    start, size = len(out), max(objects) + 1
+    out += f"xref\n0 {size}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{offsets[n]:010d} 00000 n \n".encode() if n in offsets else b"0000000000 65535 f \n"
+                    for n in range(1, size))
+    out += f"trailer\n<</Size {size}\n/Root {root} 0 R>>\nstartxref\n{start}\n%%EOF".encode()
+    return bytes(out)
 
 
 def bidi(par):
@@ -317,7 +369,7 @@ class MakeBriefTest(unittest.TestCase):
                     self.assert_copy_names_only_pictures(self.page(f"<p>x</p>{body}"))
 
     def test_the_copy_keeps_the_brief_under_the_scripts_own_head_with_the_first_heading_as_its_title(self):
-        copy = self.assert_copy_names_only_pictures(self.page(FULL_BODY + '<p onclick="x()" id="a">kept</p>'))
+        copy = self.assert_copy_names_only_pictures(self.page(FULL_BODY + '<p onclick="x()" id="1a">kept</p>'))
         self.assertIn(f"<title>{CYRILLIC}</title>", copy)
         self.assertIn("<style>body { font-family: sans-serif; font-size: 14px }</style>", copy)
         self.assertIn(f'<img src="pictures/{PICTURE.replace(" ", "%20")}" alt="">', copy)
@@ -424,6 +476,240 @@ class MakeBriefTest(unittest.TestCase):
         self.assertTrue(held_within(browsers["other"][0], False))
         for _, proc in browsers.values():
             proc.wait(timeout=10)
+
+    # ---------- piece 3: in-page links and the book ----------
+
+    def test_a_brief_made_today_is_rebuilt_byte_for_byte_as_before(self):
+        self.assertEqual(GOLDEN.keys(), GOLDEN_PAGES.keys())
+        for name, text in GOLDEN_PAGES.items():
+            with self.subTest(name):
+                copy = mb.rebuild(mb.check_page(self.raw(text)))
+                self.assertEqual(hashlib.sha256(copy.encode()).hexdigest(), GOLDEN[name])
+
+    def test_an_id_or_in_page_link_outside_the_pattern_is_dropped_and_one_inside_is_kept(self):
+        longest, too_long = "a" + "b" * 63, "a" + "b" * 64
+        page = self.page(f'<h2 id="ch01">A</h2><p id="1a">x</p><p id="a b">y</p><p id="{too_long}">z</p>'
+                         f'<p id="{longest}">w</p><p id="a-_9">v</p><p><a href="#ch01">in</a> <a href="#1a">n1</a> '
+                         f'<a href="#a b">n2</a> <a href="#">n3</a> <a href="ch01">n4</a> <a href="#ch01 ">n5</a> '
+                         f'<a href="#{too_long}">n6</a> <a href="javascript:x#ch01">n7</a> <a href="#aé">n8</a></p>'
+                         f'<p id="aé">u</p>')
+        copy = mb.rebuild(mb.check_page(page))
+        for kept in ('<h2 id="ch01">A</h2>', f'<p id="{longest}">w</p>', '<p id="a-_9">v</p>', '<a href="#ch01">in</a>'):
+            self.assertIn(kept, copy)
+        for dropped in ("<p>x</p>", "<p>y</p>", "<p>z</p>", "<p>u</p>", *(f"<a>n{k}</a>" for k in range(1, 9))):
+            self.assertIn(dropped, copy)
+        self.assertNotIn("javascript", copy)
+        self.check_refuses(self.page('<p id="x">a</p><p id="x">b</p>', name="twice.html"), "the id 'x' is given twice")
+        code, out, err = run_main(page, "--docx")
+        self.assertEqual(code, 0, err)
+        texts = [p.text for p in Document(str(page.with_suffix(".docx"))).paragraphs if p.text]
+        self.assertIn("in n1 n2 n3 n4 n5 n6 n7 n8", texts, "Word keeps only the text of an in-page link")
+
+    def book(self, chapters, links=None, mark=mb.BOOK_MARK):
+        """A playlist folder's book page and its chapters folder, in the test folder (which holds pictures)."""
+        (self.dir / "chapters").mkdir(exist_ok=True)
+        for name, body in chapters.items():
+            (self.dir / "chapters" / name).write_text(body, encoding="utf-8")
+        links = [f"ch{n[:-5]}" for n in chapters] if links is None else links
+        contents = "".join(f'<li><a href="#{i}">Video {i[2:]}</a></li>' for i in links)
+        return self.page(f'<h1>The course &amp; its book</h1><p>Summary.</p><nav id="contents"><h2>Contents</h2>'
+                         f'<ol>{contents}</ol></nav><p>Introduction.</p>{mark}<h2>Closing</h2><p>Last words.</p>',
+                         name="book.html")
+
+    def test_a_chapter_reaches_the_book_as_its_own_page_would_be_rebuilt(self):
+        body = chapter_body("01") + '<p dir="rtl">' + ARABIC + '</p><p><a href="#ch01">back</a> <b>&amp;</b></p>'
+        book = self.book({"01.html": body, "02.html": chapter_body("02")})
+        before = (self.dir / "chapters" / "01.html").read_bytes()
+        joined = mb.rebuild(mb.check_page(book, mb.book_chapters(self.dir)))
+        alone = mb.rebuild(mb.check_page(self.page(body)))
+        segment = alone.split("<body>\n", 1)[1].rsplit("\n</body>", 1)[0]
+        self.assertIn("<p>Introduction.</p>" + segment + chapter_body("02")[:16], joined)
+        self.assertEqual((self.dir / "chapters" / "01.html").read_bytes(), before)
+        self.assertEqual(joined.count("<h2 id=\"ch"), 2)
+
+    def test_a_refused_thing_in_a_chapter_fails_with_one_line_naming_its_file(self):
+        cases = {
+            "a picture from outside": ({"01.html": chapter_body("01"), "02.html": '<h2 id="ch02">B</h2><img src="//host/x.jpg">'},
+                                       "error: chapters\\02.html: a picture must be a file in the pictures folder"),
+            "a script": ({"01.html": "<h2 id=\"ch01\">A</h2><script>x()</script>"}, "error: chapters\\01.html: the page holds <script>"),
+            "an unclosed comment": ({"01.html": chapter_body("01") + "<!-- swallows", "02.html": chapter_body("02")},
+                                    "error: chapters\\01.html ends in unfinished markup"),
+            "a style block": ({"01.html": chapter_body("01") + "<style>@page { @bottom-center { content: '99' } }</style>"},
+                              "error: chapters\\01.html: a chapter carries no style, and it gives <style> one"),
+            "a style attribute": ({"01.html": chapter_body("01"), "02.html": '<h2 id="ch02">B</h2><p style="position:fixed">x</p>'},
+                                  "error: chapters\\02.html: a chapter carries no style, and it gives <p> one"),
+            "another chapter's id": ({"01.html": chapter_body("01") + '<p id="ch03">x</p>', "02.html": chapter_body("02"),
+                                      "03.html": chapter_body("03")},
+                                     'error: chapters\\01.html: a chapter may not carry id="ch03"'),
+            "the contents' id": ({"01.html": chapter_body("01") + '<nav id="contents"><a href="#ch01">x</a></nav>'},
+                                 'error: chapters\\01.html: a chapter may not carry id="contents"'),
+            "an h3 first": ({"01.html": '<h3 id="ch01">A</h3><p>x</p>'},
+                            "error: chapters\\01.html: its first element must be <h2 id=\"ch01\">, not <h3 id='ch01'>"),
+            "another number on its heading": ({"01.html": '<h2 id="ch02">A</h2>'},
+                                              "error: chapters\\01.html: its first element must be <h2 id=\"ch01\">, not <h2 id='ch02'>"),
+            "a line break in the first heading's id": ({"01.html": '<h2 id="x&#10;error: chapters\\02.html: forged">A</h2>'},
+                                                       "error: chapters\\01.html: its first element must be <h2 id=\"ch01\">, not <h2 id='x\\n"),
+            "no element": ({"01.html": "<!-- a comment -->\n"}, 'error: chapters\\01.html holds no element; it must open with <h2 id="ch01">'),
+            "text before the heading": ({"01.html": "Stray words " + chapter_body("01")},
+                                        'error: chapters\\01.html: text comes before its first element, <h2 id="ch01">'),
+            "a second h2": ({"01.html": chapter_body("01") + '<h2 id="chapter-notes">Notes</h2>'},
+                            "error: chapters\\01.html: a chapter has one <h2>, its first element"),
+            "an id given twice": ({"01.html": chapter_body("01") + '<p id="x">a</p><p id="x">b</p>'},
+                                  "error: chapters\\01.html: the id 'x' is given twice"),
+            "a line break in an id given twice": ({"01.html": chapter_body("01") + '<p id="x&#10;error: chapters\\02.html: forged">a</p>'
+                                                   '<p id="x&#10;error: chapters\\02.html: forged">b</p>', "02.html": chapter_body("02")},
+                                                  "error: chapters\\01.html: the id 'x\\nerror: chapters\\\\02.html: forged' is given twice"),
+            "a line break in a tag name": ({"01.html": chapter_body("01"),
+                                            "02.html": '<h2 id="ch02">B</h2><p error: chapters\\01.html: forged style="x">y</p>'},
+                                           "error: chapters\\02.html: a chapter carries no style"),
+            "a file not named by position": ({"01.html": chapter_body("01"), "intro.html": "<p>x</p>"},
+                                             "error: chapters\\intro.html is not named by its position"),
+            "numbers of two widths": ({"01.html": chapter_body("01"), "100.html": chapter_body("100")},
+                                      "error: the chapter files' numbers differ in width"),
+        }
+        for why, (chapters, line) in cases.items():
+            with self.subTest(why):
+                shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+                book = self.book(chapters, links=["ch01"])
+                code, out, err = run_main(book, "--book", "white")
+                self.assertEqual((code, out), (1, ""), err)
+                self.assertTrue(err.startswith(line), err)
+                self.assertEqual(err.count("\n"), 1)
+                self.assertEqual(len(err.splitlines()), 1, err)  # U+2028, U+0085, a form feed break a line too
+                self.assertFalse(book.with_suffix(".pdf").exists())
+        shutil.rmtree(self.dir / "chapters")
+        two = {"01.html": chapter_body("01"), "02.html": chapter_body("02")}
+        for mark in ('<p id="ch02">x</p>' + mb.BOOK_MARK, mb.BOOK_MARK + '<p id="ch02">x</p>'):  # before and after the chapters
+            with self.subTest(mark):
+                code, out, err = run_main(self.book(two, mark=mark), "--book", "white")
+                self.assertEqual((code, out), (1, ""), err)
+                self.assertEqual(err, "error: the book page gives <p> the id 'ch02'; an id of the form chNN is a chapter's alone\n")
+            shutil.rmtree(self.dir / "chapters")
+        for mark, line in ((mb.BOOK_MARK * 2, "must hold <!-- chapters --> once"), ("", "must hold <!-- chapters --> once")):
+            book = self.book({"01.html": chapter_body("01")}, mark=mark)
+            self.assertIn(line, run_main(book, "--book", "black")[2])
+        book = self.book({"01.html": chapter_body("01"), "02.html": chapter_body("02")}, links=["ch01"])
+        self.assertIn('error: the contents (the element with id="contents") has no link to #ch02',
+                      run_main(book, "--book", "white")[2])
+        shutil.rmtree(self.dir / "chapters")
+        (self.dir / "chapters").mkdir()
+        self.assertIn("holds no chapter", run_main(book, "--book", "white")[2])
+
+    def test_chapter_pages_walks_a_nested_page_tree_and_reads_the_named_destinations(self):
+        page = "<</Type /Page\n/MediaBox [0 0 612 792]\n/Parent {} 0 R>>"
+        objects = {1: "<</Type /Catalog\n/Pages 2 0 R\n/Dests 9 0 R>>",
+                   2: "<</Type /Pages\n/Count 4\n/Kids [3 0 R 8 0 R]>>",
+                   3: "<</Type /Pages\n/Count 3\n/Kids [4 0 R 5 0 R]\n/Parent 2 0 R>>",
+                   4: page.format(3), 5: "<</Type /Pages\n/Count 2\n/Kids [6 0 R 7 0 R]\n/Parent 3 0 R>>",
+                   6: page.format(5), 7: page.format(5), 8: page.format(2),
+                   9: "<</ch01 [7 0 R /XYZ 6 779.25 0]\n/ch02 [8 0 R /XYZ 6 779.25 0]\n/intro [4 0 R /XYZ 6 700 0]>>"}
+        pdf = self.dir / "tree.pdf"
+        pdf.write_bytes(fake_pdf(objects, 1))
+        self.assertEqual(mb.chapter_pages(pdf, ["ch01", "ch02"]), ({"ch01": 3, "ch02": 4}, 4))
+        with self.assertRaises(mb.BriefError) as cm:
+            mb.chapter_pages(pdf, ["ch01", "ch03"])
+        self.assertIn('no place for #ch03: its chapter\'s first heading must carry id="ch03"', str(cm.exception))
+        for kids in ("[4 0 R 2 0 R]", "[4 0 R 5 0 R 5 0 R]"):  # back to the root; one node listed twice
+            pdf.write_bytes(fake_pdf({**objects, 3: f"<</Type /Pages\n/Count 3\n/Kids {kids}\n/Parent 2 0 R>>"}, 1))
+            with self.subTest(kids):
+                with self.assertRaises(mb.BriefError) as cm:
+                    mb.chapter_pages(pdf, ["ch01"])
+                self.assertIn("could not be read", str(cm.exception))
+        pdf.write_bytes(b"%PDF-1.7\nnot a pdf this reader knows")
+        with self.assertRaises(mb.BriefError):
+            mb.chapter_pages(pdf, ["ch01"])
+
+    def test_a_book_whose_second_print_moves_a_chapter_fails_and_writes_no_book(self):
+        book = self.book({"01.html": chapter_body("01"), "02.html": chapter_body("02")})
+        book.with_suffix(".pdf").write_bytes(b"earlier")
+
+        def fake_print(page, text, out, seconds):
+            self.assertEqual(seconds, mb.BOOK_SECONDS)
+            out.write_bytes(b"%PDF-")
+        landed = [({"ch01": 3, "ch02": 5}, 6), ({"ch01": 3, "ch02": 6}, 7)]
+        with mock.patch.object(mb, "make_pdf", side_effect=fake_print), \
+                mock.patch.object(mb, "chapter_pages", side_effect=landed):
+            code, out, err = run_main(book, "--book", "white")
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "error: on the second print ch02 moved from page 5 to page 6, so no book was written\n")
+        self.assertEqual(book.with_suffix(".pdf").read_bytes(), b"earlier")
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "book.pdf", "chapters", "pictures"])
+
+    def test_a_book_in_each_look_lands_every_chapter_on_the_page_its_contents_name(self):
+        self.edge_or_skip()
+        book = self.book({f"{n:02d}.html": chapter_body(f"{n:02d}", paragraphs=70) for n in (1, 2, 3)})
+        ids = ["ch01", "ch02", "ch03"]
+        for look in ("white", "black"):
+            with self.subTest(look), mock.patch.object(mb, "make_pdf", wraps=mb.make_pdf) as printer:
+                code, out, err = run_main(book, "--book", look)
+                self.assertEqual(code, 0, err)
+                pdf = book.with_suffix(".pdf")
+                pages, count = mb.chapter_pages(pdf, ids)
+                self.assertEqual(out, f"{pdf}\n{count} pages; chapters start on "
+                                 + ", ".join(f"page {pages[i]} ({i})" for i in ids) + "\n")
+                self.assertGreater(count, 8, "a page tree this long nests, so the walk is tested")
+                self.assertEqual(sorted(pages.values()), list(pages.values()))
+                self.assertEqual(printer.call_count, 2)
+                final = printer.call_args_list[1].args[1]
+                self.assertIn(mb.BOOK_LOOKS[look], final)
+                for i in ids:  # the contents number equals the page the PDF puts the chapter on
+                    self.assertRegex(final, rf'<a href="#{i}">[^<]*</a><span class="page">{pages[i]}</span>')
+                data = pdf.read_bytes()
+                self.assertEqual(len(re.findall(rb"/Subtype /Link[^>]*?/Dest /ch0\d", data)), 3, "each line links")
+                self.assertNotIn(b"file:", data)
+                self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "book.pdf", "chapters", "pictures"])
+
+    def test_a_book_page_is_made_only_by_book_and_a_book_has_no_word_form(self):
+        book = self.book({"01.html": chapter_body("01")})
+        for flag in ("--pdf", "--docx"):
+            with self.subTest(flag):
+                code, out, err = run_main(book, flag)
+                self.assertEqual((code, out), (1, ""))
+                self.assertEqual(err, "error: this page holds <!-- chapters -->, so it is a playlist's book: make it with "
+                                      "--book white or --book black\n")
+        with mock.patch.object(mb, "find_edge", return_value=None):
+            code, out, err = run_main(book, "--book", "white")
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "error: Microsoft Edge was not found on this machine, so no book can be made here; "
+                              "a book has no Word form\n")
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "chapters", "pictures"])
+
+    def test_with_short_chapters_the_contents_and_each_chapter_still_start_their_own_page(self):
+        self.edge_or_skip()
+        for n in (1, 2, 3):
+            (self.dir / "chapters").mkdir(exist_ok=True)
+            (self.dir / "chapters" / f"0{n}.html").write_text(f'<h2 id="ch0{n}">Video {n}</h2><p>One paragraph.</p>',
+                                                              encoding="utf-8")
+        contents = "".join(f'<li><a href="#ch0{n}">Video {n}</a></li>' for n in (1, 2, 3))
+        book = self.page(f'<h1>Book</h1><p>Summary. <a href="#contents">Contents</a>, <a href="#intro">Introduction</a></p>'
+                         f'<nav id="contents"><h2>Contents</h2><ol>{contents}</ol></nav><h2 id="intro">Introduction</h2>'
+                         f"<p>Words.</p>{mb.BOOK_MARK}<h2>Closing</h2><p>Last words.</p>", name="book.html")
+        ids = ["contents", "intro", "ch01", "ch02", "ch03"]
+        for look in ("white", "black"):
+            with self.subTest(look):
+                code, out, err = run_main(book, "--book", look)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(mb.chapter_pages(book.with_suffix(".pdf"), ids),
+                                 ({"contents": 2, "intro": 3, "ch01": 4, "ch02": 5, "ch03": 6}, 6))
+
+    def test_a_book_whose_contents_titles_end_at_the_right_edge_prints_in_both_looks(self):
+        self.edge_or_skip()
+        fonts = [Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts",
+                 Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts"]
+        if not any((d / "segoeui.ttf").is_file() for d in fonts):
+            self.skipTest("Segoe UI is not installed: in another font this book prints with or without the fixed-width rule")
+        (self.dir / "chapters").mkdir()
+        for n in range(1, 25):
+            (self.dir / "chapters" / f"{n:02d}.html").write_text(f'<h2 id="ch{n:02d}">Video {n}</h2><p>One paragraph.</p>',
+                                                                 encoding="utf-8")
+        title = "i" * 179  # one word ending a few pixels from the edge: a floating "000" wrapped it and "2" did not
+        contents = "".join(f'<li><a href="#ch{n:02d}">{title}</a></li>' for n in range(1, 25))
+        book = self.page(f'<h1>Book</h1><nav id="contents"><ol>{contents}</ol></nav>{mb.BOOK_MARK}<h2>Closing</h2>',
+                         name="book.html")
+        for look in ("white", "black"):
+            with self.subTest(look):
+                code, out, err = run_main(book, "--book", look)
+                self.assertEqual(code, 0, err)
 
 
 if __name__ == "__main__":

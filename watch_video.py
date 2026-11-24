@@ -1,7 +1,7 @@
 """watch_video.py: turn a video link or a local video into a folder an agent (and a human) can "watch".
 
 Usage: <venv python> watch_video.py <video-link-or-file-path> [--library DIR] [--system-certs]
-       [--every-frame | --stretch START END --rate R]
+       [--every-frame | --stretch START END --rate R | --list-playlist | --playlist]
 
 Output folder (inside the library): transcript with a time on every word, frames named by time,
 per-minute contact sheets, an index lining speech up with frames, and an empty notes file.
@@ -12,7 +12,8 @@ Assumptions (named here so nobody has to dig):
 - Links: one video from any public site, any yt-dlp extractor. A source is a link when it starts with a scheme and
   "://"; anything else is a file path. Refused before any network call, each with its own line: a link that is not
   https, carries a username or password, names a port other than 443, or names its host as an IP address; on YouTube
-  also a playlist or channel path and a youtu.be link with no id. The link reaching yt-dlp is rebuilt from the checked
+  also a playlist or channel path (a playlist path only without --playlist and --list-playlist) and a youtu.be link
+  with no id. The link reaching yt-dlp is rebuilt from the checked
   parts. Sites behind a login, paywalled and DRM-protected videos are out (no cookies, no netrc, no saved passwords),
   and some sites block automated download and fail with the site's own error.
 - The network guard (Guard) while yt-dlp runs: every socket connection in this process must be made by an https
@@ -32,8 +33,9 @@ Assumptions (named here so nobody has to dig):
   fixed, never chosen by a site.
 - One video per link: a page that yields exactly one video is taken however the extractor wraps it; several are
   refused with their count, none of them visited. Caps: MAX_DURATION_SECONDS (6 hours, reported length checked before
-  the download and the real length again from ffprobe), MAX_DOWNLOAD_BYTES (4 GB summed over every download of the
-  run) and MAX_DOWNLOAD_SECONDS (60 minutes: checked as bytes arrive and at each new connection, and at the deadline
+  the download and the real length again from ffprobe), MAX_DOWNLOAD_BYTES (4 GB summed over every download of one
+  video's fetch; a playlist run applies it to each entry) and MAX_DOWNLOAD_SECONDS (60 minutes, each entry of a
+  playlist run its own: checked as bytes arrive and at each new connection, and at the deadline
   a timer shuts every socket still open, so a page that trickles in or a server that stalls ends too); a stopped
   download leaves no file. Known limit: yt-dlp reads a page, and any gzip or deflate response, whole into memory.
   A network that answers public names with private addresses (some proxies, DNS filters and company networks) is
@@ -71,8 +73,46 @@ Assumptions (named here so nobody has to dig):
   owner's link as check_source_url rebuilt it (query and ;params included, fragment dropped), which no page can
   influence: ids that sites make (a file name, a page's last path segment plus "-1" for a plain <video> tag) repeat
   across pages and sites, so they never key a folder alone. One video reached through two links gets two folders, a
-  harmless duplicate.
-- The README's "Link or original path" is always the owner's checked link, never a link taken from the page.
+  harmless duplicate. A playlist entry from a site other than YouTube is keyed on
+  "<extractor_key>:<the owner's checked playlist link>:<its position>:<id>", so two entries whose pages report the
+  same id get two folders. Known limits: such a video watched alone gets a different folder, and when the playlist is
+  reordered a moved video is fetched again into a second folder.
+- The README's "Link or original path" is always the owner's checked link, never a link taken from the page; for a
+  playlist entry from a site other than YouTube it is "entry N of <the owner's checked playlist link>".
+- Playlists (--list-playlist, --playlist; playlist_link, list_playlist, run_playlist). Only these two flags accept a
+  playlist link, and neither goes with --every-frame, --stretch or a local file. A YouTube playlist is named by the
+  list id of a /playlist?list= or watch?v=..&list=.. link, checked (PLAYLIST_ID_RE) and rebuilt as
+  https://www.youtube.com/playlist?list=<id>; a mix (RD...), Watch later (WL) and Liked videos (LL) are refused. Any
+  other site's checked link is a playlist when yt-dlp lists it as one (noplaylist is off for the listing, so a link
+  naming a video and a list lists the list). The list is read flat inside the guard, at most MAX_PLAYLIST_ENTRIES + 1
+  entries, so a longer playlist is refused without being paged through; nothing is downloaded and no entry is
+  visited. An entry is followed only when it is a url or url_transparent entry with a string link that passes
+  check_source_url on exactly the playlist's host (YouTube's hosts count as one; known limit: entries on www. of the
+  playlist's host, or on any other host, are refused), with no refusal_for line and, on YouTube,
+  an 11-character id (another site's listed id may be missing; it keys nothing); anything else (another host, a
+  playlist inside the playlist, a video the listing read in full, any other shape) is a failed entry whose line says
+  what was found. A refused entry keeps its checked id. A malformed length or size in one entry refuses that entry
+  only. Titles and stored refusal and error lines are cut to TITLE_CHARS. The listing's total length
+  counts only the entries --playlist would fetch, and says how many of them report no length. A YouTube entry's link
+  is never followed: the tool builds
+  https://www.youtube.com/watch?v=<id> from its checked id and runs it as a single run of that link, so it gets the
+  very folder that run gets. Another site's entry link is used only to download. --playlist lists the site again,
+  then fetches the entries in order, in this process, one at a time, each through the same checks, guard and caps
+  as a single video (captions and comments included) and in its own temp folder, deleted as soon as that entry ends.
+  An entry whose folder holds every SWAP item is reused, not fetched: a YouTube entry's is found from its id before
+  the free-space check, with no network or disk use; another site's by fetch_link's reuse check, at the point a
+  stretch run's check_id is called, before the download. Before each entry the library and the temp drive must have
+  EVERY_STOP_FREE free, or the run stops there and its summary says so, with exit 0; after a stop the remaining
+  YouTube entries with complete folders are still reported reused, and another site's remaining entries stay "not
+  reached", since their folders are known only once their pages are read. A failed
+  entry does not stop the run; exit is 1 when the list cannot be read or every entry failed. The playlist folder in
+  the library, "YYYY-MM-DD <title cut to PLAYLIST_TITLE_CHARS> {playlist <id>}" (another site: x- and 16 hex
+  characters of sha256 of the owner's link), which find_existing never matches and whose search skips a symlink or a
+  junction, holds playlist.json and 00 playlist.md, written after every entry, each to a fresh name opened for
+  exclusive creation and then moved into place, so nothing planted under either name is written through (a folder
+  planted under either name ends the run with one line naming it); the video
+  folders stay in the library root. playlist.json is written, never read: every run lists the site again and finds
+  each folder with find_existing, so nothing planted in it is followed.
 - Counts and tags (site_count, site_tags), from the page data already fetched: view_count and like_count are kept only
   as an int (not a bool) from 0 to under 10**13, anything else (a float such as 1234.0 included) is null; tags only
   from a list, each item text, flattened to one line, cut at 100 characters, empty and exact repeats skipped, at most
@@ -183,7 +223,8 @@ Assumptions (named here so nobody has to dig):
   left alone with a warning). A failed first run removes the video folder it created only if it is empty. Temp folders are named watch-video-<pid>-* and stage folders .watch-video-stage-<pid>. A run killed
   mid-way leaves them behind; the next run deletes ones older than STALE_HOURS whose pid is no longer running.
   Reused-pid corner: a dead run's folder whose pid was reused by another process is kept (never wrongly deleted).
-- Two overlapping runs of the same video are not supported and can leave a mix of both runs' outputs.
+- Two overlapping runs of the same video are not supported and can leave a mix of both runs' outputs. Nor are two
+  overlapping runs of one playlist: they write one playlist.json and can fetch the same entry at once.
 """
 import argparse
 import contextlib
@@ -207,7 +248,7 @@ import weakref
 from bisect import bisect_left
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qs, quote, urlparse, urlunparse
 
 import numpy as np
 
@@ -252,6 +293,11 @@ STAGE_PREFIX = ".watch-video-stage-"
 YOUTUBE_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be")
 LIST_PATH_PREFIXES = ("/playlist", "/channel/", "/c/", "/user/", "/@", "/feed", "/results", "/embed/videoseries")
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+YOUTUBE_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")  # a YouTube video id, from which a playlist entry's link is built
+PLAYLIST_ID_RE = re.compile(r"[A-Za-z0-9_-]{2,64}")  # a YouTube list id (PL..., UU..., OLAK5uy_...)
+MAX_PLAYLIST_ENTRIES = 200
+TITLE_CHARS = 300  # a playlist's or an entry's title, where the playlist code prints or stores it
+PLAYLIST_TITLE_CHARS = 40  # of the playlist folder's name: emoji count twice against MAX_PATH, so its files fit
 LANG_RE = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,4}")  # a language code (en, sr-orig, zh-Hans); nothing else
 NO_LANGUAGE = {"und", "zxx", "mul", "mis"}  # ISO 639 codes for undetermined, no speech, several, uncoded
 LINK_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
@@ -324,7 +370,9 @@ def name_seconds(name):
 
 
 def clean(name, limit):
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", name)
+    # also $ ` ' % and the curly quotes U+2018 to U+201E (PowerShell reads those as quotes): a shell
+    # expands or ends a quote on them when an agent puts the folder's path in a quoted command
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f$`\'%‘-„]', "", name)
     name = re.sub(r"\s+", " ", name).strip().rstrip(". ")
     return name[:limit].rstrip(". ") or "untitled"
 
@@ -411,9 +459,10 @@ def sweep_stale(root, pattern, hours=STALE_HOURS):
             pass
 
 
-def check_source_url(url):
+def check_source_url(url, playlist=False):
     """Refuse a link the owner's rules do not allow, before any network call, each with its own line.
-    Returns the link rebuilt from the checked parts: https, the host, no userinfo, no port, no fragment."""
+    Returns the link rebuilt from the checked parts: https, the host, no userinfo, no port, no fragment.
+    playlist: --playlist and --list-playlist only, where YouTube's /playlist path is let through (playlist_link)."""
     try:
         u = urlparse(url)
         host = (u.hostname or "").lower()
@@ -437,9 +486,53 @@ def check_source_url(url):
     if host == "youtu.be":
         if not u.path.strip("/"):
             raise WatchError("not a video link: youtu.be link has no video id")
-    elif host in YOUTUBE_HOSTS and u.path.startswith(LIST_PATH_PREFIXES):
+    elif host in YOUTUBE_HOSTS and u.path.startswith(LIST_PATH_PREFIXES) and not (playlist and u.path == "/playlist"):
         raise WatchError("playlist and channel links are not supported; give a link to one video")
     return urlunparse(("https", host, u.path, u.params, u.query, ""))
+
+
+def playlist_link(url):
+    """The owner's link as the playlist to list (module notes). Returns (the link, YouTube's checked list id or None,
+    whether it is YouTube)."""
+    link = check_source_url(url, playlist=True)
+    u = urlparse(link)
+    if u.hostname not in YOUTUBE_HOSTS:
+        return link, None, False  # whether it is a playlist is known once it is listed
+    ids = parse_qs(u.query).get("list", []) if u.path in ("/playlist", "/watch") else []
+    if len(ids) != 1:
+        raise WatchError("this link is not a playlist; --playlist and --list-playlist take a YouTube /playlist?list= "
+                         "or watch?v=..&list=.. link")
+    if not PLAYLIST_ID_RE.fullmatch(ids[0]):
+        raise WatchError("the link's list id is not shaped like a YouTube list id")
+    if ids[0].startswith("RD"):
+        raise WatchError("a YouTube mix (a list id starting RD) is not supported; give a link to a playlist")
+    if ids[0] in ("WL", "LL"):
+        raise WatchError("Watch later and Liked videos need a login, which this tool does not use")
+    return f"https://www.youtube.com/playlist?list={ids[0]}", ids[0], True
+
+
+def entry_link(entry, host, youtube):
+    """A listed entry's link to fetch, its checked id (None for another site's entry with none) and its refusal_for
+    line or None; or a WatchError with the line saying why it is not followed (module notes). A YouTube entry's own
+    link is never followed: its link is built from its id."""
+    kind = entry.get("_type", "video") if isinstance(entry, dict) else type(entry).__name__
+    if kind not in ("url", "url_transparent") or not isinstance(entry.get("url"), str):
+        found = ("a playlist inside the playlist" if kind in ("playlist", "multi_video")
+                 else f"a {kind} entry with no link" if kind in ("url", "url_transparent")
+                 else "a video the listing read in full, with no link to follow" if kind == "video"
+                 else f"a {kind} entry")
+        raise WatchError(f"this entry is {found}; only a url or url_transparent entry with a link is followed")
+    link = check_source_url(entry["url"])
+    other = urlparse(link).hostname
+    if other != host and not (host in YOUTUBE_HOSTS and other in YOUTUBE_HOSTS):
+        raise WatchError(f"this entry's link is on {other}, not on the playlist's host {host}, so it is not followed")
+    entry_id = entry.get("id")
+    if youtube and not (isinstance(entry_id, str) and YOUTUBE_ID_RE.fullmatch(entry_id)):
+        raise WatchError("this entry has no YouTube video id (11 letters, digits, - or _)")
+    if not (isinstance(entry_id, str) and VIDEO_ID_RE.fullmatch(entry_id)):
+        entry_id = None  # another site's listed id keys nothing: the id read at extraction does (fetch_link)
+    built = f"https://www.youtube.com/watch?v={entry_id}" if youtube else link
+    return built, entry_id, refusal_for(entry)
 
 
 def validate_video_id(video_id):
@@ -798,13 +891,20 @@ def refusal_for(info):
     """Why this one video is refused (live, too long, too large by its reported size), or None."""
     if info.get("live_status") in ("is_live", "is_upcoming"):
         return "live and upcoming streams are not supported; give the link once the stream has ended"
+    cap = f"the cap is {MAX_DURATION_SECONDS // 3600} hours"
     duration = info.get("duration")
-    if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration > MAX_DURATION_SECONDS:
-        return f"the video is {hms(duration)} long; the cap is {MAX_DURATION_SECONDS // 3600} hours"
-    size = sum(n for f in info.get("requested_formats") or [info] for n in [f.get("filesize") or f.get("filesize_approx")]
-               if isinstance(n, (int, float)) and not isinstance(n, bool))
+    if isinstance(duration, (int, float)) and not isinstance(duration, bool) and not duration <= MAX_DURATION_SECONDS:
+        if duration < 100 * MAX_DURATION_SECONDS:  # false for inf and NaN; hms of a site's huge number overflows
+            return f"the video is {hms(duration)} long; {cap}"
+        return f"the site reports a length for this video that is not a number of seconds under the cap; {cap}"
+    formats = info.get("requested_formats")  # a listed entry is site data: any shape may come
+    # each capped first: a whole number too large for a float cannot be added to a decimal one
+    size = sum(min(n, 1e18) for f in (formats if isinstance(formats, (list, tuple)) and formats else [info])
+               if isinstance(f, dict) for n in [f.get("filesize") or f.get("filesize_approx")]
+               if isinstance(n, (int, float)) and not isinstance(n, bool) and n == n)  # NaN dropped, infinity kept
     if size > MAX_DOWNLOAD_BYTES:
-        return f"the site reports {size / 1e9:.1f} GB for this video; the cap is {MAX_DOWNLOAD_BYTES / 1e9:g} GB"
+        reported = f"{size / 1e9:.1f} GB" if size < 1e15 else "a size far over the cap"
+        return f"the site reports {reported} for this video; the cap is {MAX_DOWNLOAD_BYTES / 1e9:g} GB"
     return None
 
 
@@ -832,10 +932,13 @@ def one_line(text):
     return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f\ud800-\udfff\u202a-\u202e\u2066-\u2069]", " ", str(text))).strip()
 
 
-def fetch_link(url, tmp, system_certs=False, check_id=None):
+def fetch_link(url, tmp, system_certs=False, check_id=None, origin=None, position=None, reuse=None):
     """check_id: a stretch run's check, called with the video's id before anything is downloaded; with it the video
-    alone is fetched, with no captions and no comments."""
-    origin = url  # the owner's checked link; a link taken from the page is only ever used to download
+    alone is fetched, with no captions and no comments. reuse: a playlist entry's reuse check, called at the same
+    point, which raises Reused to stop before the download; the entry otherwise gets its captions and comments as any
+    video does. origin and position: a playlist entry from a site other than YouTube, keyed on the owner's checked
+    playlist link and the entry's position, and named in the README as entry <position> of that link."""
+    origin = origin or url  # the owner's checked link; a link taken from the page is only ever used to download
     import yt_dlp
     import yt_dlp.globals
     yt_dlp.globals.plugin_dirs.value = []  # before the first YoutubeDL: nothing from the user's yt-dlp folders loads
@@ -852,11 +955,14 @@ def fetch_link(url, tmp, system_certs=False, check_id=None):
                 raise WatchError(line)
             youtube = info.get("extractor_key") == "Youtube"
             # the owner's checked link, which no page can influence: a site-made id (a file name, a path segment)
-            # alone collides
-            key = f"{info.get('extractor_key')}:{origin}:{info.get('id')}"
+            # alone collides; a playlist entry adds its position, since every entry shares the playlist link
+            key = (f"{info.get('extractor_key')}:{origin}:{position}:{info.get('id')}" if position
+                   else f"{info.get('extractor_key')}:{origin}:{info.get('id')}")
             video_id = info.get("id") if youtube else "x-" + hashlib.sha256(key.encode("utf-8", "replace")).hexdigest()[:16]
             if check_id:
                 check_id(video_id)
+            if reuse:
+                reuse(video_id)
             # playlistend: a page that answers with several videos the second time still gives only one
             opts = {**base, "outtmpl": str(tmp / "video.%(ext)s"), "merge_output_format": "mp4", "playlistend": 1}
             with yt_dlp.YoutubeDL(opts) as y:
@@ -877,7 +983,8 @@ def fetch_link(url, tmp, system_certs=False, check_id=None):
         g.check()
     meta = {"title": one_line(info.get("title") or info.get("id")),
             "channel": one_line(info.get("channel") or info.get("uploader") or "Unknown channel"),
-            "video_id": video_id, "origin": origin, "posted": posted_from_info(info, youtube), "youtube": youtube,
+            "video_id": video_id, "origin": f"entry {position} of {origin}" if position else origin,
+            "posted": posted_from_info(info, youtube), "youtube": youtube,
             "description": info.get("description"), "chapters": info.get("chapters"),
             "view_count": site_count(info.get("view_count")), "like_count": site_count(info.get("like_count")),
             "tags": site_tags(info.get("tags")), "comments": comments, "comments_failed": comments_failed}
@@ -2212,7 +2319,8 @@ def capture_stretch(video, folder, stage, stretch, fps, duration, meta, expected
             "stretch": {"folder": stretch["name"], **used, **counts}}
 
 
-def process(args, library, fallback, tmp):
+def process(args, library, fallback, tmp, origin=None, position=None, reuse=None):
+    """One video. origin, position and reuse: a playlist entry's (fetch_link)."""
     stretch = parse_stretch(args)  # refused here, before anything is fetched
     captions = folder = None
     stage = library / f"{STAGE_PREFIX}{os.getpid()}"
@@ -2238,7 +2346,8 @@ def process(args, library, fallback, tmp):
     if is_url:
         url = check_source_url(args.source)  # only the rebuilt, validated link goes on to yt-dlp
         log("fetching the video link")
-        video, meta, captions = fetch_link(url, tmp, args.system_certs, earlier_folder if stretch else None)
+        video, meta, captions = fetch_link(url, tmp, args.system_certs, earlier_folder if stretch else None,
+                                           origin, position, reuse)
     else:
         video = Path(args.source).expanduser().resolve()
         if not video.is_file():
@@ -2402,14 +2511,191 @@ def process(args, library, fallback, tmp):
             "every_frame_estimate": estimate, "every_frame": every}
 
 
+# ---------- playlists (--list-playlist, --playlist; module notes) ----------
+
+class Reused(Exception):
+    """A playlist entry whose video already has a complete folder: raised before its download."""
+
+    def __init__(self, folder):
+        super().__init__(str(folder))
+        self.folder = folder
+
+
+def list_playlist(link, youtube, system_certs=False):
+    """The playlist's title and its entries as listed flat inside the guard: nothing is downloaded and no entry is
+    visited. Each entry: its position, checked id, title and length, and its link to fetch or its refusal line."""
+    import yt_dlp
+    import yt_dlp.globals
+    yt_dlp.globals.plugin_dirs.value = []  # before the first YoutubeDL, as in fetch_link
+    with guarded(yt_dlp) as g:
+        try:  # one entry past the cap is enough to refuse it, and yt-dlp pages no further; noplaylist off, so a link
+            # that names a video and a list lists the list
+            with yt_dlp.YoutubeDL({**ydl_base_options(system_certs), "noplaylist": False,
+                                   "playlistend": MAX_PLAYLIST_ENTRIES + 1}) as y:
+                info = y.extract_info(link, download=False)
+        except yt_dlp.utils.YoutubeDLError as e:
+            raise WatchError(g.failure(e)) from e
+        except Exception as e:  # a refusal (the timer shutting a socket mid-read) can surface as any error
+            if g.refusals:
+                raise WatchError(g.refusals[0]) from e
+            raise
+        g.check()
+    if info.get("_type") not in ("playlist", "multi_video"):
+        raise WatchError("this link is not a playlist; --playlist and --list-playlist take a playlist link")
+    entries = list(info.get("entries") or [])
+    if not entries:
+        raise WatchError("this playlist lists no videos")
+    if len(entries) > MAX_PLAYLIST_ENTRIES:
+        n = info.get("playlist_count")
+        n = f"{n:,}" if site_count(n) and n > MAX_PLAYLIST_ENTRIES else f"more than {MAX_PLAYLIST_ENTRIES}"
+        raise WatchError(f"this playlist has {n} videos; the cap is {MAX_PLAYLIST_ENTRIES}")
+    host, listed = urlparse(link).hostname, []
+    for n, e in enumerate(entries, 1):
+        d = e if isinstance(e, dict) else {}
+        length = d.get("duration")
+        item = {"position": n, "id": None, "title": one_line(d.get("title") or "")[:TITLE_CHARS] or None,
+                "duration_seconds": length if isinstance(length, (int, float)) and not isinstance(length, bool)
+                and 0 <= length < 100 * MAX_DURATION_SECONDS else None, "link": None}  # no isfinite: 10**400 overflows it
+        try:
+            item["link"], item["id"], line = entry_link(e, host, youtube)
+        except WatchError as x:
+            line = str(x)
+        item["refused"] = one_line(line)[:TITLE_CHARS] if line else None  # it may carry a site's host or text
+        listed.append(item)
+    return (one_line(info.get("title") or info.get("id") or "") or "untitled")[:TITLE_CHARS], listed
+
+
+def complete_folder(library, video_id):
+    """The video's folder when it holds every item a normal run publishes, or None."""
+    validate_video_id(video_id)
+    folder = find_existing(library, video_id)
+    return folder if folder and all((folder / name).exists() for name in SWAP) else None
+
+
+def fetch_entry(args, library, fallback, entry, origin, youtube):
+    """One entry, as one video is fetched: its own temp folder, deleted as soon as it ends, and its own guard (each
+    fetch_link makes one). Returns its status, error line and video folder. A YouTube entry's complete folder is
+    found by run_playlist before this is called."""
+    def reuse(video_id):  # a complete folder is not fetched again
+        folder = complete_folder(library, video_id)
+        if folder:
+            raise Reused(folder)
+    tmp = Path(tempfile.mkdtemp(prefix=f"watch-video-{os.getpid()}-"))  # the pid lets later runs see it is in use
+    entry_args = argparse.Namespace(**{**vars(args), "source": entry["link"]})
+    try:
+        if youtube:  # a single run of the link built from the id: the folder id is the id, known before any request
+            s = process(entry_args, library, fallback, tmp)
+        else:  # the folder id needs the extractor's name, known once the entry is read: checked before the download
+            s = process(entry_args, library, fallback, tmp, origin, entry["position"], reuse)
+        return {"status": "done", "error": None, "folder": s["folder"]}
+    except Reused as r:
+        return {"status": "reused", "error": None, "folder": str(r.folder)}
+    except Exception as e:  # noqa: BLE001 - one entry's failure is its own line; the next entry starts
+        line = one_line(str(e) if isinstance(e, WatchError) else f"unexpected {type(e).__name__}: {e}")
+        log(f"error: entry {entry['position']}: {line}")
+        return {"status": "failed", "error": line[:TITLE_CHARS], "folder": None}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)  # this entry's video goes here, before the next entry starts
+        if tmp.exists():
+            log(f"warning: could not delete the temporary folder {tmp}; delete it by hand")
+
+
+def save_playlist(folder, playlist_id, title, link, results):
+    """playlist.json (written for the reader, never read back) and 00 playlist.md: the entries in order, each with
+    its id and a link to its video folder's README. Each file is written to a fresh name opened for exclusive creation
+    and then moved into place, so a link or file planted under either name, or under any temp name, is never written
+    through."""
+    state = json.dumps({"playlist_id": playlist_id, "title": title, "link": link, "entries": [
+        {k: r[k] for k in ("position", "id", "title", "status", "error")} for r in results]}, indent=2,
+        ensure_ascii=False)
+    lines = [f"# {md_escape(title)}", "", f"- Link: {one_line(link)}", ""]
+    for r in results:
+        name = md_escape(r["title"] or r["id"] or "untitled")
+        item = f"[{name}](../{quote(Path(r['folder']).name)}/00%20README.md)" if r["folder"] else name
+        item += f", id `{r['id']}`" if r["id"] else ""  # a checked id: letters, digits, - and _ only
+        lines.append(f"{r['position']}. {item} ({r['status']}{': ' + md_escape(r['error']) if r['error'] else ''})")
+    for name, text in (("playlist.json", state), ("00 playlist.md", "\n".join(lines) + "\n")):
+        fd, fresh = tempfile.mkstemp(prefix=f".{name}.", suffix=".tmp", dir=folder)  # O_CREAT | O_EXCL
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+            try:
+                os.replace(fresh, folder / name)
+            except OSError as e:  # a folder (or a file held open) under the name
+                raise WatchError(f"could not put {folder / name} in place ({type(e).__name__}); move what is there "
+                                 f"and run again") from e
+        except BaseException:
+            Path(fresh).unlink(missing_ok=True)  # ours alone: mkstemp made it
+            raise
+
+
+def run_playlist(args, library, fallback):
+    """--list-playlist: the listing as one JSON object. --playlist: the entries fetched in order (module notes)."""
+    if args.every_frame or args.stretch or args.rate:
+        raise WatchError("--playlist and --list-playlist do not go with --every-frame or --stretch; run those on one "
+                         "video's link")
+    if not LINK_RE.match(args.source):
+        raise WatchError("--playlist and --list-playlist take a playlist link, not a local file")
+    link, list_id, youtube = playlist_link(args.source)
+    log("listing the playlist")
+    title, listed = list_playlist(link, youtube, args.system_certs)
+    playlist_id = list_id or "x-" + hashlib.sha256(link.encode("utf-8", "replace")).hexdigest()[:16]
+    if args.list_playlist:
+        fetched = [e for e in listed if not e["refused"]]  # the total covers only what --playlist would fetch
+        return {"playlist_id": playlist_id, "title": title, "count": len(listed),
+                "total_seconds": round(sum(e["duration_seconds"] or 0 for e in fetched), 3),
+                "lengths_unknown": sum(e["duration_seconds"] is None for e in fetched),
+                "entries": [{k: e[k] for k in ("position", "id", "title", "duration_seconds", "refused")}
+                            for e in listed]}
+    marker = f"{{playlist {playlist_id}}}"  # braces: find_existing looks for a name ending in ], so it never matches
+    folder = next((d for d in sorted(library.iterdir()) if d.name.endswith(marker) and d.is_dir()
+                   and not d.is_symlink() and not d.is_junction()), None)  # a planted link is never written through
+    if folder is None:
+        folder = library / f"{date.today().isoformat()} {clean(title, PLAYLIST_TITLE_CHARS)} {marker}"
+        try:
+            folder.mkdir()
+        except FileExistsError:  # something under the name that is not a playlist folder (a link, a file)
+            raise WatchError(f"{folder} is in the way and is not a playlist folder; move it and run again") from None
+    results = [{"position": e["position"], "id": e["id"], "title": e["title"], "error": e["refused"], "folder": None,
+                "status": "failed" if e["refused"] else "not reached"} for e in listed]
+    stopped = None
+    for e, r in zip(listed, results):
+        if e["refused"]:
+            continue
+        done = complete_folder(library, e["id"]) if youtube else None  # no network and no disk use: before the stop
+        if done:
+            log(f"entry {e['position']} of {len(listed)}: already complete in {done}")
+            r.update(status="reused", folder=str(done))
+            continue
+        if stopped:  # another site's complete folder is known only once its page is read: it stays "not reached"
+            continue
+        low = next(((name, free) for name, path in (("library", library), ("temp", Path(tempfile.gettempdir())))
+                    for free in [free_bytes(path)] if free < EVERY_STOP_FREE), None)
+        if low:
+            stopped = (f"stopped before entry {e['position']}: the {low[0]} drive has {size_text(low[1])} free, under "
+                       f"the {size_text(EVERY_STOP_FREE)} floor; run the same command again to go on")
+            log(stopped)
+            continue
+        log(f"entry {e['position']} of {len(listed)}: {e['title'] or e['id']}")
+        r.update(fetch_entry(args, library, fallback, e, link, youtube))
+        save_playlist(folder, playlist_id, title, link, results)
+    save_playlist(folder, playlist_id, title, link, results)
+    counts = {k: sum(r["status"] == k for r in results) for k in ("done", "reused", "failed")}
+    if not (stopped or counts["done"] or counts["reused"]):  # a stop is reported in the summary, with exit 0
+        raise WatchError(f"every entry failed; each one's line is in {folder / 'playlist.json'}")
+    return {"playlist_folder": str(folder), "playlist_id": playlist_id, "title": title, **counts, "stopped": stopped,
+            "entries": results}
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Make a video watchable by an agent.")
-    ap.add_argument("source", help="a video link (one https video from any public site; no logins, no playlists, "
-                                   "no live streams; at most 6 hours, 4 GB and 60 minutes to fetch; some sites block "
-                                   "automated download and fail with their own error) or a local video file")
+    ap.add_argument("source", help="a video link (one https video from any public site; no logins, no playlists "
+                                   "unless --playlist or --list-playlist, no live streams; at most 6 hours, 4 GB and "
+                                   "60 minutes to fetch; some sites block automated download and fail with their own "
+                                   "error) or a local video file")
     ap.add_argument("--library", help="library directory (default D:\\Video Library, else C: fallback)")
     ap.add_argument("--system-certs", action="store_true",
                     help="trust the Windows certificate store instead of certifi's list (for a network with its "
@@ -2427,6 +2713,15 @@ def main(argv=None):
                          "keeps 10 GB free, stopped under 5 GB")
     ap.add_argument("--rate", help="with --stretch: frames a second (more than 0, at most 1000, at most three "
                                    "decimals), each the first frame of its slot, or every for every frame")
+    whole = ap.add_mutually_exclusive_group()
+    whole.add_argument("--list-playlist", action="store_true",
+                       help="list a playlist link's videos (position, id, title, length, and the refusal of any the "
+                            "tool would not take) as one JSON line; nothing is downloaded")
+    whole.add_argument("--playlist", action="store_true",
+                       help=f"fetch a playlist link's videos in order, one at a time, each as one video is fetched, "
+                            f"into the library, with a playlist folder holding playlist.json and 00 playlist.md; at "
+                            f"most {MAX_PLAYLIST_ENTRIES} videos; a video with a complete folder is not fetched again, "
+                            f"and a failed one does not stop the run")
     args = ap.parse_args(argv)
     library, fallback = resolve_library(args.library)
     sweep_stale(tempfile.gettempdir(), "watch-video-*")  # a killed earlier run may have left a video here
@@ -2435,7 +2730,8 @@ def main(argv=None):
     try:
         library.mkdir(parents=True, exist_ok=True)
         sweep_stale(library, f"{STAGE_PREFIX}*")
-        summary = process(args, library, fallback, tmp)
+        summary = (run_playlist(args, library, fallback) if args.playlist or args.list_playlist
+                   else process(args, library, fallback, tmp))
     except WatchError as e:
         log(f"error: {e}")
         code = 1
