@@ -129,33 +129,58 @@ GOLDEN = {  # SHA-256 of rebuild()'s output for each page above, taken with make
 }
 
 
-def figure(number, size="medium", src=PICTURE.replace(" ", "%20"), extra=""):
-    return (f'<figure class="{size}"{extra}><img src="pictures/{src}" alt="a blue frame"><figcaption><b>Figure {number}.</b> '
-            f"The frame to look at. (00:12)</figcaption></figure>")
+def figure(number, src=PICTURE.replace(" ", "%20"), crop="10 10 70 80"):
+    prefix = f"V{int(number.split('.')[0]):02d}"
+    return (f'<figure><img src="pictures/{src}" alt="a blue frame" data-crop="{crop}"><figcaption><b>Figure {number}.</b> '
+            f"The frame to look at. ({prefix} 0:12)</figcaption></figure>")
+
+
+END = ('<div class="end"><h3 id="ch{nn}-end">Chapter conclusion</h3><p>The lesson, wrapped up.</p><h4>Check yourself</h4>'
+       '<ol><li>What is the lesson?</li><li>Where is it used?</li></ol></div>')
+LEFT_OUT = '<p class="leftout"><b>Left out:</b> nothing.</p>'
 
 
 def chapter_body(nn, paragraphs=3):
-    """A chapter in the parts PLAYLIST.md section 5 names, with one figure."""
+    """A chapter in the parts PLAYLIST.md section 5 names (revision 3), with one section and one figure."""
     return (f'<h2 id="ch{nn}">Video {nn}: Less &lt; more</h2><p class="credit">Channel: Chan. Link: '
             f"<code>https://youtu.be/abcDEF12345</code>. Length: 3:00. Posted: 2026-01-01.</p>"
             '<div class="learn"><h3>What you will learn</h3><ul><li>One thing.</li><li>Another.</li></ul></div>'
-            "<h3>1. The lesson.</h3>" + "".join(f"<p>Point {k} of video {nn}, with its time.</p>" for k in range(paragraphs))
-            + '<blockquote>"The exact words." <span class="who">Speaker not named, 0:12</span></blockquote>'
-            + f"<p>Figure {int(nn)}.1 shows it.</p>" + figure(f"{int(nn)}.1")
-            + '<div class="short"><h3>In short</h3><p>The lesson.</p><ol><li>What is the lesson?</li></ol></div>'
-            + '<p class="leftout"><b>Left out:</b> nothing.</p>')
+            f'<h3 id="ch{nn}-s1">The lesson</h3><h4>1. The lesson.</h4>'
+            + "".join(f"<p>Point {k} of video {nn}, with its time.</p>" for k in range(paragraphs))
+            + f'<blockquote>"The exact words." <span class="who">Speaker not named, (V{nn} 0:12)</span></blockquote>'
+            + f"<p>Figure {int(nn)}.1 shows it.</p>" + figure(f"{int(nn)}.1") + END.format(nn=nn) + LEFT_OUT)
+
+
+def bare_chapter(nn, middle):
+    """A chapter of the least revision 3 asks: its heading, one section holding middle, its conclusion, Left out."""
+    return f'<h2 id="ch{nn}">Video {int(nn)}</h2><h3 id="ch{nn}-s1">The part</h3>{middle}' + END.format(nn=nn) + LEFT_OUT
 
 
 def places(pdf):
-    """{id: (page, depth)} for every named destination, depth in points from the top of the page's content area: Edge
-    writes /XYZ 0 y 0 with y 792 less that depth (measured on Edge 158), and writes one only for an id a link names."""
-    found = dict(re.findall(rb"/(" + mb.IN_PAGE.encode() + rb")\s*\[\s*\d+\s+0\s+R\s*/XYZ\s+[-\d.]+\s+([-\d.]+)",
-                            pdf.read_bytes()))
-    pages, _ = mb.chapter_pages(pdf, [k.decode() for k in found])
-    return {k.decode(): (pages[k.decode()], 792 - float(y)) for k, y in found.items()}
+    """{id: (page, depth)} for every named destination (chapter_pages; Edge writes one only for an id a link names)."""
+    found = re.findall(rb"/(" + mb.IN_PAGE.encode() + rb")\s*\[\s*\d+\s+0\s+R\s*/XYZ", pdf.read_bytes())
+    return mb.chapter_pages(pdf, [k.decode() for k in found])[0]
 
 
 CONTENT = 9.2 * 72  # the book's content height in points: the 11 in page less two 0.9 in margins (BOOK_STYLE)
+# text after a figure in paragraphs of several lines, so each move the dead-space pass makes brings up a good share
+AFTER = "".join(f"<p>Point {k} after the figure. " + "Words of the point, said plainly and at length. " * 8 + "</p>"
+                for k in range(6))
+
+
+def drawn_widths(pdf):
+    """The width in inches of every picture the PDF draws: Edge draws in device units under one outer scale."""
+    widths = []
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf.read_bytes(), re.S):
+        try:
+            s = zlib.decompress(m.group(1))
+        except zlib.error:
+            continue
+        outer = re.match(rb"\s*([-\d.]+) 0 0 [-\d.]+ [-\d.]+ [-\d.]+ cm", s)
+        scale = float(outer.group(1)) if outer else 1
+        widths += [float(a) * scale / 72 for a in
+                   re.findall(rb"([-\d.]+) 0 0 [-\d.]+ [-\d.]+ [-\d.]+ cm(?:(?!\nQ\n).)*?/X\d+ Do", s, re.S)]
+    return widths
 
 
 def fake_pdf(objects, root):
@@ -176,14 +201,39 @@ def bidi(par):
     return par._p.pPr is not None and par._p.pPr.find(f"{W}bidi") is not None
 
 
-def pdf_text(data):
-    """The text a PDF draws, decoded once through each font's ToUnicode map (Edge writes Identity-H fonts)."""
-    streams = []
+def unpacked(data):
+    out = []
     for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S):
         try:
-            streams.append(zlib.decompress(m.group(1)))
+            out.append(zlib.decompress(m.group(1)))
         except zlib.error:
-            streams.append(m.group(1))
+            out.append(m.group(1))
+    return out
+
+
+def page_texts(pdf):
+    """Each page's drawn text, in page order, as pdf_text reads it through each font's map."""
+    data = pdf.read_bytes()
+    objs = {int(n): b for n, b in re.findall(rb"(\d+) 0 obj\s*(.*?)endobj", data, re.S)}
+
+    def leaves(n):
+        if b"/Type /Pages" not in objs[n]:
+            return [n]
+        kids = re.search(rb"/Kids\s*\[(.*?)\]", objs[n], re.S).group(1)
+        return [leaf for k in re.findall(rb"(\d+)\s+0\s+R", kids) for leaf in leaves(int(k))]
+    root = int(re.findall(rb"/Root (\d+) 0 R", data)[-1])
+    out = []
+    for p in leaves(int(re.search(rb"/Pages (\d+) 0 R", objs[root]).group(1))):
+        refs = re.search(rb"/Contents\s*(\[[^\]]*\]|\d+ 0 R)", objs[p]).group(1)
+        drawn = b"".join(objs[int(r)] + b"endobj" for r in re.findall(rb"(\d+)\s+0\s+R", refs))
+        out.append(pdf_text(data, drawn))
+    return out
+
+
+def pdf_text(data, drawn=None):
+    """The text a PDF draws (or only the objects in drawn, such as one page's content), decoded once through each
+    font's ToUnicode map (Edge writes Identity-H fonts)."""
+    streams = unpacked(data)
     maps = []
     for s in (s for s in streams if b"begincmap" in s):
         cmap = {}
@@ -196,7 +246,8 @@ def pdf_text(data):
                 for k in range(int(lo, 16), int(hi, 16) + 1):
                     cmap[k] = base[:-1] + chr(ord(base[-1]) + k - int(lo, 16))
         maps.append(cmap)
-    hexes = [h for s in streams if b"BT" in s for h in re.findall(rb"<([0-9A-Fa-f]+)>\s*Tj", s)]
+    hexes = [h for s in (streams if drawn is None else unpacked(drawn)) if b"BT" in s
+             for h in re.findall(rb"<([0-9A-Fa-f]+)>\s*Tj", s)]
     return ["".join(cmap.get(int(h[i:i + 4], 16), "") for h in hexes for i in range(0, len(h), 4)) for cmap in maps]
 
 
@@ -534,22 +585,47 @@ class MakeBriefTest(unittest.TestCase):
         texts = [p.text for p in Document(str(page.with_suffix(".docx"))).paragraphs if p.text]
         self.assertIn("in n1 n2 n3 n4 n5 n6 n7 n8", texts, "Word keeps only the text of an in-page link")
 
-    def book(self, chapters, links=None, mark=mb.BOOK_MARK, front="<p>Summary.</p>", back=""):
-        """A playlist folder's book page, with no style block (the tool sets the look), and its chapters folder, in
-        the test folder (which holds pictures)."""
+    def book(self, chapters, cover="", front="<p>Introduction.</p>", back="", handoffs=None, mark=mb.BOOK_MARK,
+             title="The course &amp; its book"):
+        """A playlist folder's book page in revision 3's parts, with no style block (the tool sets the look), and its
+        chapters folder, in the test folder (which holds pictures). handoffs: the chapters to give one, else every one."""
         (self.dir / "chapters").mkdir(exist_ok=True)
         for name, body in chapters.items():
             (self.dir / "chapters" / name).write_text(body, encoding="utf-8")
-        links = [f"ch{n[:-5]}" for n in chapters] if links is None else links
-        contents = "".join(f'<li><a href="#{i}">Video {i[2:]}</a></li>' for i in links)
-        return self.book_page(f'<h1>The course &amp; its book</h1>{front}<nav id="contents"><h2>Contents</h2>'
-                              f'<ol>{contents}</ol></nav><p>Introduction.</p>{mark}<h2>Closing</h2><p>Last words.</p>{back}')
+        given = [f"ch{n[:-5]}" for n in chapters] if handoffs is None else handoffs
+        notes = "".join(f'<p data-after="{i}">From video {i[2:]}, <b>on</b> to the next.</p>' for i in given)
+        return self.book_page(
+            f'<div class="cover"><p class="series">The series</p><h1>{title}</h1><p>A book made from videos.</p>{cover}'
+            '<p class="facts">Chan, three videos, made today</p></div><nav id="contents"><h2>Contents</h2></nav>'
+            f'<h2>What this book teaches</h2>{front}{mark}<div id="handoffs">{notes}</div><h2 id="conclusion">Conclusion</h2>'
+            '<h3 id="conclusion-s1">The key points</h3><p>Last words.</p><h2 id="glossary">Glossary</h2>'
+            f"<ul><li><b>Frame:</b> one picture.</li></ul><h2>Sources</h2><p>Every video.</p>{back}")
 
-    def book_page(self, body):
-        return self.raw(page_html(body, style=""), "book.html")
+    def book_page(self, body, lang="en"):
+        return self.raw(page_html(body, style="").replace('<html lang="sr">', f'<html lang="{lang}">'), "book.html")
+
+    def cover(self, crop="0 0 100 100"):
+        return f'<figure><img src="pictures/{PICTURE.replace(" ", "%20")}" alt="a blue frame" data-crop="{crop}"></figure>'
+
+    def made(self, book, look="white"):
+        """main with --book, as a user runs it, with every print's copy kept: (code, out, err, copies)."""
+        with mock.patch.object(mb, "make_pdf", wraps=mb.make_pdf) as printer:
+            code, out, err = run_main(book, "--book", look)
+        return code, out, err, [c.args[1] for c in printer.call_args_list]
+
+    def refuses(self, book, line, start="error: "):
+        before = sorted(p.name for p in self.dir.iterdir())
+        with mock.patch.object(mb, "find_edge", return_value=Path("edge.exe")):  # each refusal comes before a print
+            code, out, err = run_main(book, "--book", "white")
+        self.assertEqual((code, out), (1, ""), err)
+        self.assertTrue(err.startswith(start), err)
+        self.assertIn(line, err)
+        self.assertEqual(len(err.splitlines()), 1, err)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), before, "a refused book leaves no file")
 
     def test_a_chapter_reaches_the_book_as_its_own_page_would_be_rebuilt(self):
-        body = chapter_body("01") + '<p dir="rtl">' + ARABIC + '</p><p><a href="#ch01">back</a> <b>&amp;</b></p>'
+        body = chapter_body("01").replace(END.format(nn="01"), '<p dir="rtl">' + ARABIC + '</p><p><a href="#ch01">back</a> '
+                                          '<b>&amp;</b></p>' + END.format(nn="01"))
         book = self.book({"01.html": body, "02.html": chapter_body("02")})
         before = (self.dir / "chapters" / "01.html").read_bytes()
         joined = mb.rebuild(mb.check_page(book, mb.book_chapters(self.dir)))
@@ -586,13 +662,13 @@ class MakeBriefTest(unittest.TestCase):
                                         'error: chapters\\01.html: text comes before its first element, <h2 id="ch01">'),
             "a second h2": ({"01.html": chapter_body("01") + '<h2 id="chapter-notes">Notes</h2>'},
                             "error: chapters\\01.html: a chapter has one <h2>, its first element"),
-            "an id given twice": ({"01.html": chapter_body("01") + '<p id="x">a</p><p id="x">b</p>'},
-                                  "error: chapters\\01.html: the id 'x' is given twice"),
-            "a line break in an id given twice": ({"01.html": chapter_body("01") + '<p id="x&#10;error: chapters\\02.html: forged">a</p>'
-                                                   '<p id="x&#10;error: chapters\\02.html: forged">b</p>', "02.html": chapter_body("02")},
-                                                  "error: chapters\\01.html: the id 'x\\nerror: chapters\\\\02.html: forged' is given twice"),
+            "an id given twice": ({"01.html": chapter_body("01").replace("<h4>1.", '<h3 id="ch01-s1">Again</h3><h4>1.')},
+                                  "error: chapters\\01.html: the id 'ch01-s1' is given twice"),
+            "a line break in an id": ({"01.html": chapter_body("01") + '<p id="x&#10;error: chapters\\02.html: forged">a</p>',
+                                       "02.html": chapter_body("02")},
+                                      "error: chapters\\01.html: a chapter may not carry id=\"x\\nerror: chapters"),
             "a line break in a tag name": ({"01.html": chapter_body("01"),
-                                            "02.html": '<h2 id="ch02">B</h2><p error: chapters\\01.html: forged style="x">y</p>'},
+                                            "02.html": '<h2 id="ch02">B</h2><p error: chapters\\01.html: forged style="x">y</p>'},
                                            "error: chapters\\02.html: a chapter carries no style"),
             "a file not named by position": ({"01.html": chapter_body("01"), "intro.html": "<p>x</p>"},
                                              "error: chapters\\intro.html is not named by its position"),
@@ -602,130 +678,307 @@ class MakeBriefTest(unittest.TestCase):
         for why, (chapters, line) in cases.items():
             with self.subTest(why):
                 shutil.rmtree(self.dir / "chapters", ignore_errors=True)
-                book = self.book(chapters, links=["ch01"])
-                code, out, err = run_main(book, "--book", "white")
-                self.assertEqual((code, out), (1, ""), err)
-                self.assertTrue(err.startswith(line), err)
-                self.assertEqual(err.count("\n"), 1)
-                self.assertEqual(len(err.splitlines()), 1, err)  # U+2028, U+0085, a form feed break a line too
-                self.assertFalse(book.with_suffix(".pdf").exists())
+                book = self.book(chapters, handoffs=[f"ch{n[:-5]}" for n in chapters if mb.CHAPTER_NAME.fullmatch(n)])
+                self.refuses(book, "", start=line)
         shutil.rmtree(self.dir / "chapters")
-        two = {"01.html": chapter_body("01"), "02.html": chapter_body("02")}
-        for mark in ('<p id="ch02">x</p>' + mb.BOOK_MARK, mb.BOOK_MARK + '<p id="ch02">x</p>'):  # before and after the chapters
-            with self.subTest(mark):
-                code, out, err = run_main(self.book(two, mark=mark), "--book", "white")
-                self.assertEqual((code, out), (1, ""), err)
-                self.assertEqual(err, "error: the book page gives <p> the id 'ch02'; an id of the form chNN is a chapter's alone\n")
-            shutil.rmtree(self.dir / "chapters")
-        for mark, line in ((mb.BOOK_MARK * 2, "must hold <!-- chapters --> once"), ("", "must hold <!-- chapters --> once")):
-            book = self.book({"01.html": chapter_body("01")}, mark=mark)
-            self.assertIn(line, run_main(book, "--book", "black")[2])
-        book = self.book({"01.html": chapter_body("01"), "02.html": chapter_body("02")}, links=["ch01"])
-        self.assertIn('error: the contents (the element with id="contents") has no link to #ch02',
-                      run_main(book, "--book", "white")[2])
+        for mark in (mb.BOOK_MARK * 2, ""):
+            self.refuses(self.book({"01.html": chapter_body("01")}, mark=mark), "must hold <!-- chapters --> once")
         shutil.rmtree(self.dir / "chapters")
         (self.dir / "chapters").mkdir()
-        self.assertIn("holds no chapter", run_main(book, "--book", "white")[2])
+        self.refuses(self.book_page("<p>x</p>" + mb.BOOK_MARK), "holds no chapter")
 
-    def test_a_part_the_book_does_not_name_or_a_figure_out_of_shape_fails_with_one_line_naming_its_file(self):
+    def test_each_refusal_of_a_chapters_parts_fails_with_one_line_naming_its_file(self):
         ok, pic = chapter_body("01"), PICTURE.replace(" ", "%20")
-        img = f'<img src="pictures/{pic}" alt="x">'
+        img = f'<img src="pictures/{pic}" alt="x" data-crop="0 0 100 100">'
         fig = figure("1.1")
-        cases = {  # chapter 01's text: the start of the one line it is refused with
+        end = END.format(nn="01")
+        cases = {  # chapter 01's text: what its one line says
             "a class the book does not name": (ok + '<p class="note">x</p>', "a chapter may not give <p> the class 'note'"),
             "a class on another element": (ok + '<div class="credit">x</div>', "a chapter may not give <div> the class 'credit'"),
             "two classes": (ok.replace('class="learn"', 'class="learn words"'), "<div> the class 'learn words'"),
             "a class in another case": (ok.replace('class="credit"', 'class="Credit"'), "<p> the class 'Credit'"),
             "an empty class": (ok + '<span class="">x</span>', "<span> the class ''"),
             "a class on the heading": (ok.replace('<h2 id="ch01">', '<h2 id="ch01" class="x">'), "<h2> the class 'x'"),
-            "a figure with no size": (ok.replace(fig, fig.replace(' class="medium"', "")),
-                                      "a <figure> in a chapter needs its size"),
-            "a size the book does not name": (ok.replace('class="medium"', 'class="large"'), "<figure> the class 'large'"),
+            "a class on a figure": (ok.replace("<figure>", '<figure class="wide">'), "<figure> the class 'wide'; the classes"),
+            "revision 2's size on a figure": (ok.replace("<figure>", '<figure class="medium">'),
+                                              "<figure> the class 'medium': short, small, medium and full are revision 2's names"),
+            "revision 2's In short": (ok.replace('<div class="end">', '<div class="short">'),
+                                      "<div> the class 'short': short, small, medium and full are revision 2's names"),
+            "an id outside the chapter's own": (ok + '<p id="intro">x</p>', 'a chapter may not carry id="intro"; its ids are its own'),
+            "a section number with a leading zero": (ok.replace('id="ch01-s1"', 'id="ch01-s01"'), 'a chapter may not carry id="ch01-s01"'),
+            "a section id on a paragraph": (ok.replace("<p>Point 0", '<p id="ch01-s2">Point 0'), "the id 'ch01-s2' belongs on an <h3>"),
+            "an h3 that is no part": (ok.replace("<h4>1.", "<h3>Loose</h3><h4>1."), "an <h3> in a chapter is a label in the learn"),
+            "a section inside a div": (ok.replace('<h3 id="ch01-s1">The lesson</h3>', '<div><h3 id="ch01-s1">The lesson</h3></div>'),
+                                       "a section's <h3> stands outside every <div>"),
+            "sections out of order": (ok.replace('id="ch01-s1"', 'id="ch01-s2"'), "count from ch01-s1 in order: ch01-s1 comes next"),
+            "a second section numbered as the first": (ok.replace("<p>Figure", '<h3 id="ch01-s3">More</h3><p>Figure'),
+                                                       "ch01-s2 comes next, not 'ch01-s3'"),
+            "the conclusion's h3 outside its div": (ok.replace('<div class="end"><h3 id="ch01-end">Chapter conclusion</h3>',
+                                                               '<h3 id="ch01-end">Chapter conclusion</h3><div class="end">'),
+                                                    "an <h3> in a chapter is a label"),
+            "an h4 before the first section": (ok.replace('<h3 id="ch01-s1">The lesson</h3>', "<h4>0. Early.</h4>"
+                                                          '<h3 id="ch01-s1">The lesson</h3>'), "a point's <h4> comes after"),
+            "an h1": (ok + "<h1>x</h1>", "a chapter's headings are its one <h2>, its <h3> and its <h4>; it may not use <h1>"),
+            "an h5": (ok + "<h5>x</h5>", "it may not use <h5>"),
+            "an h6": (ok + "<h6>x</h6>", "it may not use <h6>"),
+            "no section": (ok.replace('<h3 id="ch01-s1">The lesson</h3><h4>1. The lesson.</h4>', ""),
+                           'a chapter has at least one section, <h3 id="ch01-s1">'),
+            "no conclusion": (ok.replace(end, ""), 'a chapter has exactly one conclusion, <div class="end">, and this one has 0'),
+            "two conclusions": (ok.replace(end, end + '<div class="end"><p>Again.</p></div>'), "and this one has 2"),
+            "the conclusion before the last section": (ok.replace(end, end + '<h3 id="ch01-s2">Late</h3>'),
+                                                       "stands at the chapter's top level after its last section"),
+            "the conclusion inside a div": (ok.replace(end, f"<div>{end}</div>"), "stands at the chapter's top level"),
+            "one question": (ok.replace("<li>Where is it used?</li>", ""), "an <ol> of exactly two <li>"),
+            "three questions": (ok.replace("<li>Where is it used?</li>", "<li>Where?</li><li>When?</li>"), "exactly two <li>"),
+            "no paragraph in the conclusion": (ok.replace("<p>The lesson, wrapped up.</p>", ""), "at least one <p>"),
+            "a figure in the conclusion": (ok.replace("<p>The lesson, wrapped up.</p>", "<p>Wrapped.</p>" + figure("1.2")),
+                                           "and no figure or quote"),
+            "a quote in the conclusion": (ok.replace("<p>The lesson, wrapped up.</p>", "<p>Wrapped.</p><blockquote>x</blockquote>"),
+                                          "and no figure or quote"),
+            "a second h4 inside a paragraph of the conclusion": (ok.replace("<p>The lesson, wrapped up.</p>",
+                                                                            "<p>The lesson, wrapped up.<h4>Again</h4></p>"),
+                                                                 "then one <h4> and an <ol> of exactly two <li>"),
+            "a second h4 inside a question": (ok.replace("<li>Where is it used?</li>", "<li><h4>Again</h4>Where?</li>"),
+                                              "then one <h4> and an <ol> of exactly two <li>"),
+            "a title": (ok + "<title>Lost words</title>", "a chapter carries no <title>; its title is its <h2>"),
+            **{f"a {tag} element": (ok.replace("<p>Point 0", f'<{tag} dir="rtl"></{tag}><p>Point 0'),
+                                    f"a chapter is a fragment and carries no <{tag}>") for tag in ("html", "head", "body")},
+            "I after a hyphen in a lowercase word": (ok.replace("<p>Point 0 of video 01", "<p>Use a sub-I key at 0"),
+                                                     'never says "I" outside a quote'),
+            "a lowercase word ending in 250 capitals before I": (ok.replace("<p>Point 0 of video 01", "<p>b" + "B" * 250 + " I tried 0"),
+                                                                 'never says "I" outside a quote'),
+            "elements nested 1500 deep": (ok.replace("<p>Point 0 of video 01, with its time.</p>",
+                                                     "<p>" + "<span>" * 1500 + "x" + "</span>" * 1500 + "</p>"),
+                                          "its elements nest deeper than the tool can read; nest them less"),
+            "words outside every element": (ok.replace('<h3 id="ch01-s1">The lesson</h3>', '<h3 id="ch01-s1">The lesson</h3>Loose words.'),
+                                            "a chapter's words stand inside its elements, such as a <p>; this one has words "
+                                            "outside every element"),
+            "the conclusion's heading second": (ok.replace('<div class="end"><h3 id="ch01-end">Chapter conclusion</h3><p>',
+                                                           '<div class="end"><p>x</p><h3 id="ch01-end">Chapter conclusion</h3><p>'),
+                                                'holds <h3 id="ch01-end">'),
+            "text after the conclusion": (ok.replace(LEFT_OUT, "<p>More.</p>" + LEFT_OUT),
+                                          'a chapter ends with its Left out line, <p class="leftout">, after its conclusion'),
+            "no Left out line": (ok.replace(LEFT_OUT, ""), "a chapter ends with its Left out line"),
             "text in a figure": (ok.replace(fig, fig.replace("<img", "Look: <img")), "holds text outside them"),
             "a paragraph in a figure": (ok.replace(fig, fig.replace("<img", "<p>x</p><img")), "and this one holds <p> there"),
-            "the caption first": (ok.replace(fig, f'<figure class="small"><figcaption><b>Figure 1.1.</b></figcaption>{img}</figure>'),
+            "the caption first": (ok.replace(fig, f"<figure><figcaption><b>Figure 1.1.</b></figcaption>{img}</figure>"),
                                   "and this one holds <figcaption> there"),
-            "no caption": (ok.replace(fig, f'<figure class="small">{img}</figure>'), "and this one ends without them"),
+            "no caption": (ok.replace(fig, f"<figure>{img}</figure>"), "and this one ends without them"),
             "two pictures": (ok.replace(fig, fig.replace("<figcaption>", img + "<figcaption>")), "this one holds <img> there"),
-            "a figure in a figure": (ok.replace(fig, f'<figure class="small"><figure class="small">{img}'), "may not hold another figure"),
+            "a figure in a figure": (ok.replace(fig, f"<figure><figure>{img}"), "may not hold another figure"),
             "a picture outside a figure": (ok + img, "an <img> in a chapter is a figure's first element"),
             "a picture in a caption": (ok.replace("</figcaption>", img + "</figcaption>"), "an <img> in a chapter is a figure's"),
             "a caption outside a figure": (ok + "<figcaption>x</figcaption>", "a <figcaption> in a chapter is a figure's second"),
-            "a caption in a caption": (ok.replace("</figcaption>", "<figcaption>x</figcaption></figcaption>"),
-                                       "a <figcaption> in a chapter is a figure's second"),
             "a caption with no bold": (ok.replace("<b>Figure 1.1.</b>", "Figure 1.1."),
                                        "figure 1.1's caption must hold its number, 1.1, in its first <b> or <strong>"),
             "another chapter's number": (ok.replace("Figure 1.1.", "Figure 2.1."), "figure 1.1's caption"),
             "1.10 for 1.1": (ok.replace("Figure 1.1.", "Figure 1.10."), "figure 1.1's caption"),
             "a leading zero": (ok.replace("Figure 1.1.", "Figure 01.1."), "figure 1.1's caption"),
-            "a number of 5000 digits": (ok.replace("Figure 1.1.", "Figure " + "1" * 5000 + ".1."), "figure 1.1's caption"),
-            "the number outside the bold": (ok.replace("<b>Figure 1.1.</b>", "<b>Figure</b> 1.1."), "figure 1.1's caption"),
             "a second figure numbered as the first": (ok.replace(fig, fig * 2), "figure 1.2's caption"),
-            "an h1": (ok + "<h1>x</h1>", "a chapter's headings are its one <h2> and its <h3>; it may not use <h1>"),
-            "an h4": (ok + "<h4>x</h4>", "it may not use <h4>"),
-            "an h5": (ok + "<h5>x</h5>", "it may not use <h5>"),
-            "an h6": (ok + "<h6>x</h6>", "it may not use <h6>"),
-            "a long class, its echo cut": (ok + f'<p class="{"a" * 300}">x</p>',
-                                           f"<p> the class '{'a' * 40}' (cut at 40 characters); the classes are"),
-            "a right-to-left override in a tag name": (f"<b{chr(0x202E)}>x</b>" + ok,
-                                                       'its first element must be <h2 id="ch01">, not <b\\u202e>'),
-            "a figure left open": (ok + figure("1.2")[:-len("</figure>")], "error: chapters\\01.html ends inside a <figure>"),
-            "no Left out line": (ok.replace('<p class="leftout">', "<p>"),
-                                 'error: chapters\\01.html has no Left out line, <p class="leftout">'),
+            "a picture with no crop": (ok.replace(' data-crop="10 10 70 80"', ""),
+                                       "a picture's data-crop is four whole numbers from 0 to 100, one space apart: its left, top, "
+                                       "right and bottom edges, left below right and top below bottom; this one gives none"),
+            "a pair of one figure": (ok.replace(fig, f'<div class="pair">{fig}</div>'), '<div class="pair"> holds exactly two figures'),
+            "a pair holding a paragraph": (ok.replace(fig, f'<div class="pair">{fig}<p>x</p>{figure("1.2")}</div>'),
+                                           '<div class="pair"> holds exactly two figures'),
+            "a pair holding text": (ok.replace(fig, f'<div class="pair">{fig} and {figure("1.2")}</div>'), "holds exactly two figures"),
+            "a pair in a pair": (ok.replace(fig, f'<div class="pair"><div class="pair">{fig}{figure("1.2")}</div></div>'),
+                                 "and is never inside another"),
+            "a time with a leading zero": (ok.replace("<p>Point 0 of video 01", "<p>Point (V01 00:17) of video 01"),
+                                           "the time '(V01 00:17) of' is not in the one form, (V01 4:12) or (V01 1:04:12)"),
+            "a time with no bracket": (ok.replace("<p>Point 0 of video 01", "<p>Point V01 0:17 of video 01"), "is not in the one form"),
+            "a time ending in a full stop": (ok.replace("<p>Point 0 of video 01", "<p>Point (V01 0:17. of video 01"), "is not in the one form"),
+            "brackets inside the time's link": (ok.replace("<p>Point 0 of video 01", '<p>Point <a href="https://youtu.be/x">(V01 0:17)</a> of'),
+                                                "is not in the one form"),
+            "a credit line's time with a leading zero": (ok.replace("Speaker not named, (V01 0:12)",
+                                                                    'Speaker not named, <a href="https://youtu.be/x">(V01 00:17)</a>'),
+                                                         "the time '(V01 00:17)"),
+            "a caption's time with a leading zero": (ok.replace("(V01 0:12)</figcaption>", "(V01 00:12)</figcaption>"),
+                                                     "is not in the one form"),
+            "I in its own words": (ok.replace("<p>Point 0 of video 01", "<p>Here and then I tried point 0 of video 01"),
+                                   "its own words say 'Here and then I tried point 0 of vi'; a chapter speaks to the person as "
+                                   "\"you\" and never says \"I\" outside a quote"),
+            "I'm in its own words": (ok.replace("<p>Point 0 of video 01", "<p>here I’m on point 0"), "never says \"I\" outside a quote"),
+            "I first in a list item": (ok.replace("<li>One thing.</li>", "<li>I learned one thing.</li>"), "its own words say 'I learned"),
+            "I in the conclusion": (ok.replace("<p>The lesson, wrapped up.</p>", "<p>The lesson, as I see it.</p>"), "as I see it"),
         }
+        for crop in ("", "0 0 100", "0 0 100 100 5", "0  0 100 100", "0,0,100,100", "-1 0 100 100", "0 0 101 100",
+                     "50 0 50 100", "60 0 40 100", "0 80 100 20", "0 0 100 1e2", "０ 0 100 100", "٠ 0 100 100",
+                     "0 0 100 100 ", " 0 0 100 100", "0\t0 100 100", "0 0 99.5 100"):
+            cases[f"the crop {crop!r}"] = (ok.replace('data-crop="10 10 70 80"', f'data-crop="{crop}"'), f"this one gives {crop!r}")
         for why, (text, line) in cases.items():
             with self.subTest(why):
                 shutil.rmtree(self.dir / "chapters", ignore_errors=True)
-                code, out, err = run_main(self.book({"01.html": text}), "--book", "white")
-                self.assertEqual((code, out), (1, ""), err)
-                self.assertTrue(err.startswith("error: chapters\\01.html"), err)
-                self.assertIn(line, err)
-                self.assertEqual(len(err.splitlines()), 1, err)
-        cover = f'<figure class="cover">{img}<figcaption>A frame from video 1.</figcaption></figure>'
-        book_cases = {
-            "a style block": (None, "the book page carries no style, and it gives <style> one"),
-            "a style attribute": ('<p style="color: red">x</p>', "the book page carries no style, and it gives <p> one"),
-            "a class but cover": ('<p class="credit">x</p>', 'only the cover <figure> takes a class, class="cover"; <p>'),
-            "cover on a paragraph": ('<p class="cover">x</p>', "<p> gives 'cover'"),
-            "two covers": (cover * 2, "the book page has one cover figure at most"),
-            "a figure without cover": (cover.replace(' class="cover"', ""), 'is the cover: give it class="cover"'),
-            "a picture outside the cover": (img, 'on the book page a picture goes in the cover <figure class="cover">'),
-        }
-        for why, (front, line) in book_cases.items():
-            with self.subTest(why):
+                self.refuses(self.book({"01.html": text}), line, start="error: chapters\\01.html: ")
+        for why, (cover, line) in {"no crop": (self.cover().replace(' data-crop="0 0 100 100"', ""), "gives none"),
+                                   "a bad crop": (self.cover("0 0 100 0"), "this one gives '0 0 100 0'")}.items():
+            with self.subTest(f"a picture on the book page with {why}"):
                 shutil.rmtree(self.dir / "chapters", ignore_errors=True)
-                book = self.book({"01.html": ok}, front=front or "")
-                if front is None:
-                    book.write_text(book.read_text(encoding="utf-8").replace("</title>", "</title><style>p {}</style>"),
-                                    encoding="utf-8")
-                code, out, err = run_main(book, "--book", "white")
-                self.assertEqual((code, out), (1, ""), err)
-                self.assertTrue(err.startswith("error: ") and line in err and len(err.splitlines()) == 1, err)
+                self.refuses(self.book({"01.html": ok}, cover=cover), line)
+
+    def test_each_refusal_of_the_book_page_fails_with_one_line(self):
+        page = self.book({"01.html": chapter_body("01")}).read_text(encoding="utf-8")
+        cover = '<div class="cover"><p class="series">The series</p><h1>The course &amp; its book</h1><p>A book made from videos.</p>'
+        hands = '<div id="handoffs"><p data-after="ch01">From video 01, <b>on</b> to the next.</p></div>'
+        conclusion = '<h2 id="conclusion">Conclusion</h2><h3 id="conclusion-s1">The key points</h3><p>Last words.</p>'
+        cases = {  # (text in the page, what replaces it, then any second replacement): the line
+            "no cover": ((cover, "<div>"), "the book page has no cover: its body opens with <div class=\"cover\">"),
+            "text before the cover": (('<div class="cover">', '<p>First.</p><div class="cover">'), "the book page has no cover"),
+            "the cover without its series line": (('<p class="series">The series</p>', ""), "the cover, <div class=\"cover\">, holds only"),
+            "the cover with another paragraph": (("<p>A book made from videos.</p>", "<p>A book.</p><p>Two.</p>"), "holds only, in order"),
+            "the cover with loose text": (("<p>A book made from videos.</p>", "<p>A book.</p> loose"), "holds only, in order"),
+            "the cover's facts first": (('<p class="series">The series</p>', '<p class="facts">x</p><p class="series">The series</p>'),
+                                        "holds only, in order"),
+            "a caption on the cover picture": (('<p class="facts">', self.cover().replace("></figure>", "><figcaption>x</figcaption>"
+                                                                                          "</figure>") + '<p class="facts">'),
+                                               "holds only, in order"),
+            "a class on the cover figure": (('<p class="facts">', self.cover().replace("<figure>", '<figure class="cover">')
+                                             + '<p class="facts">'), "on the book page only the cover's parts take a class"),
+            "a second h1": (("<h2>What this book teaches</h2>", "<h1>Again</h1><h2>What this book teaches</h2>"),
+                            "the <h1>, the picture and the classes cover, series and facts are the cover's alone, and <h1>"),
+            "a figure outside the cover": (("<p>Introduction.</p>", "<p>Introduction.</p>" + self.cover()), "and <figure> stands outside"),
+            "a picture in a hand-off": (("<b>on</b>", self.cover()[8:-9]), "the <h1>, the picture and the classes"),
+            "a series line outside the cover": (("<p>Introduction.</p>", '<p class="series">x</p>'), "and <p> stands outside it"),
+            "a class but the cover's": (("<p>Introduction.</p>", '<p class="credit">x</p>'), "<p> gives 'credit'"),
+            "cover on a paragraph": (("<p>Introduction.</p>", '<p class="cover">x</p>'), "<p> gives 'cover'"),
+            "no contents": (('<nav id="contents"><h2>Contents</h2></nav>', ""), "the book page has no contents before the chapters"),
+            "a typed contents line": (("<h2>Contents</h2></nav>", "<h2>Contents</h2><p>Chapter 1</p></nav>"),
+                                      'the contents is <nav id="contents"> holding its <h2> and nothing else'),
+            "a typed contents link": (("<h2>Contents</h2></nav>", '<h2>Contents</h2><a href="#ch01">1</a></nav>'), "and nothing else"),
+            "typed contents text": (("<h2>Contents</h2></nav>", "<h2>Contents</h2>4</nav>"), "and nothing else"),
+            "the contents on a div": (('<nav id="contents"><h2>Contents</h2></nav>', '<div id="contents"><h2>Contents</h2></div>'),
+                                      "holding its <h2> and nothing else"),
+            "a second page before the chapters": (("<p>Introduction.</p>", "<h2>More</h2>"), "one <h2> besides the contents'"),
+            "no hand-offs": ((hands, ""), 'the book page has no hand-offs after the chapters line: <div id="handoffs">'),
+            "the hand-offs before the chapters": ((hands, "", mb.BOOK_MARK, hands + mb.BOOK_MARK), "has no hand-offs"),
+            "a hand-off for a chapter not in the book": (('data-after="ch01">', 'data-after="ch01">x</p><p data-after="ch07">'),
+                                                         "the hand-off after 'ch07' names a chapter that is not in the book"),
+            "a hand-off given twice": (('data-after="ch01">', 'data-after="ch01">x</p><p data-after="ch01">'),
+                                       "the hand-off after ch01 is given twice"),
+            "a chapter with no hand-off": (('<p data-after="ch01">From video 01, <b>on</b> to the next.</p>', ""),
+                                           'chapter ch01 has no hand-off, <p data-after="ch01">'),
+            "a hand-off with no chapter named": (('<p data-after="ch01">', "<p>"), 'hold only <p data-after="chNN"> elements'),
+            "a list among the hand-offs": (("</p></div><h2 id", "</p><ul><li>x</li></ul></div><h2 id"), "hold only <p data-after"),
+            "text among the hand-offs": (("</p></div><h2 id", "</p>loose</div><h2 id"), "hold only <p data-after"),
+            "a list in a hand-off": (("<b>on</b>", "<ul><li>on</li></ul>"), "a hand-off holds text, bold, italic, <code> and links only"),
+            "no Conclusion": (('<h2 id="conclusion">Conclusion</h2>', "<h2>Conclusion</h2>"),
+                              'the book page has no Conclusion after the chapters line: <h2 id="conclusion">'),
+            "the Conclusion with no section": (('<h3 id="conclusion-s1">The key points</h3>', ""),
+                                               'the Conclusion has at least one section, <h3 id="conclusion-s1">'),
+            "the Conclusion's sections out of order": (('id="conclusion-s1"', 'id="conclusion-s2"'),
+                                                       'this one should be id="conclusion-s1"'),
+            "an h3 with no id in the Conclusion": (("<p>Last words.</p>", "<p>Last words.</p><h3>More</h3>"),
+                                                   'this one should be id="conclusion-s2"'),
+            "no Glossary": (('<h2 id="glossary">Glossary</h2>', "<h2>Glossary</h2>"),
+                            'the book page has no Glossary after the chapters line: <h2 id="glossary">'),
+            "the Glossary before the Conclusion": ((conclusion, "", "<h2>Sources</h2>", conclusion + "<h2>Sources</h2>"),
+                                                   "the Glossary comes after the Conclusion"),
+            "a style attribute": (("<p>Introduction.</p>", '<p style="color: red">x</p>'),
+                                  "the book page carries no style, and it gives <p> one"),
+            "a style block": (("</title>", "</title><style>p {}</style>"), "the book page carries no style, and it gives <style> one"),
+            "an id that begins ch": (("<p>Introduction.</p>", '<p id="chapters">x</p>'),
+                                     "the book page gives <p> the id 'chapters'; an id that begins ch is a chapter's"),
+            "the tool's own id": (("<p>Introduction.</p>", '<p id="mb-m1">x</p>'), "one that begins mb- is the tool's own"),
+            "a chapter's id after the chapters": ((hands, hands + '<p id="ch01-end">x</p>'), "the id 'ch01-end'"),
+        }
+        for why, (swaps, line) in cases.items():
+            with self.subTest(why):
+                text = page
+                for old, new in zip(swaps[::2], swaps[1::2]):
+                    self.assertIn(old, text, why)
+                    text = text.replace(old, new, 1)
+                self.refuses(self.raw(text, "book.html"), line)
+
+    def test_a_control_character_in_a_tag_name_reaches_its_refusal_escaped(self):
+        tag = "p\x1b[2j"  # html.parser keeps the escape in the name and lowers the J
+        plain = {"before the policy line": f"<!doctype html><html><{tag}>x</p>{POLICY_LINE}",
+                 "a style that fetches": page_html(f'<{tag} style="background: url(a)">x</p>')}
+        book = {"an id that begins ch": f'<{tag} id="chx">x</p>', "a style": f'<{tag} style="x">x</p>',
+                "a class": f'<{tag} class="x">x</p>'}
+        for why, text in [*plain.items(), *book.items()]:
+            with self.subTest(why), self.assertRaises(mb.BriefError) as cm:
+                shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+                if why in plain:
+                    mb.check_page(self.raw(text))
+                else:
+                    mb.check_page(self.book({"01.html": chapter_body("01")}, front=text), mb.book_chapters(self.dir))
+            self.assertIn("<p\\x1b[2j>", str(cm.exception))
+            self.assertNotIn("\x1b", str(cm.exception))
+
+    def test_a_cuts_folder_that_cannot_be_removed_is_named_on_stderr_and_the_book_stands(self):
+        book, prints = self.fake_book(), []
+        printer, reader = self.fake_print(prints)
+        with printer, reader:
+            expected = run_main(book, "--book", "white")
+        book, prints = self.fake_book(), []
+        printer, reader = self.fake_print(prints)
+        with printer, reader, mock.patch.object(mb.shutil, "rmtree") as rmtree:
+            code, out, err = run_main(book, "--book", "white")
+        self.assertEqual((code, out), expected[:2])
+        self.assertEqual(rmtree.call_count, 1)
+        cuts = rmtree.call_args.args[0]
+        self.assertEqual(err, f"warning: could not remove the pictures' cuts folder {cuts}; delete it by hand\n")
 
     def test_a_chapter_or_book_page_in_the_parts_the_book_names_passes_with_or_without_its_optional_parts(self):
-        ok, pic = chapter_body("01"), PICTURE.replace(" ", "%20")
+        ok = chapter_body("01")
         fig = figure("1.1")
-        words = '<div class="words"><h3>Words to know</h3><ul><li><b>Frame</b>: one picture.</li></ul></div>'
+        words = '<div class="words"><h3>Words to know</h3><ul><li><b>Frame:</b> one picture.</li></ul></div>'
         passing = {
             "no figure": ok.replace("<p>Figure 1.1 shows it.</p>" + fig, ""),
-            "Words to know": ok.replace("</ul></div><h3>1.", "</ul></div>" + words + "<h3>1."),
-            "a table and a list": ok + "<table><tr><th>Time</th></tr><tr><td>0:12</td></tr></table><ul><li>x</li></ul>",
-            "a quote with no speaker line": ok + "<blockquote>\"Words.\"</blockquote>",
-            "dir and lang": ok.replace('<h2 id="ch01">', '<h2 id="ch01" dir="rtl" lang="ar">') + '<div dir="rtl" lang="ar"><p>x</p></div>',
-            "every size, numbered in order": ok.replace(fig, figure("1.1", "small") + figure("1.2", "medium") + figure("1.3", "full")),
+            "Words to know": ok.replace("</ul></div><h3 id", "</ul></div>" + words + "<h3 id"),
+            "no Words to know or What you will learn": ok.replace(ok[ok.index('<div class="learn">'):ok.index('<h3 id="ch01-s1">')], ""),
+            "a table and a list": ok.replace("<p>Figure", "<table><tr><th>Time</th></tr><tr><td>(V01 0:12)</td></tr></table>"
+                                             "<ul><li>x</li></ul><p>Figure"),
+            "a quote with no speaker line": ok.replace("<p>Figure", "<blockquote>\"Words.\"</blockquote><p>Figure"),
+            "dir and lang": ok.replace('<h2 id="ch01">', '<h2 id="ch01" dir="rtl" lang="ar">').replace(
+                "<p>Figure", '<div dir="rtl" lang="ar"><p>x</p></div><p>Figure'),
+            "one section": ok,
+            "several sections and points": ok.replace("<p>Figure", '<h3 id="ch01-s2">Next</h3><h4>2. More.</h4><p>x</p>'
+                                                      '<h3 id="ch01-s3">Last</h3><h4>3. Last.</h4><p>Figure'),
+            "a Limits line": ok + '<p class="leftout"><b>Limits:</b> the audio was not heard.</p>',
+            "a pair of two figures": ok.replace(fig, f'<div class="pair">{fig}{figure("1.2", crop="50 0 100 50")}</div>'),
+            "every crop edge": ok.replace('data-crop="10 10 70 80"', 'data-crop="0 0 100 100"'),
+            "a crop with leading zeros": ok.replace('data-crop="10 10 70 80"', 'data-crop="000 05 099 100"'),
             "strong in place of b": ok.replace("<b>Figure 1.1.</b>", "<strong>Figure 1.1.</strong>"),
             "the number in another script": ok.replace("<b>Figure 1.1.</b>", "<b>الشكل ١٫١</b>"),
             "the number after a word ending in a full stop": ok.replace("<b>Figure 1.1.</b>", "<b>Abb. 1.1:</b>"),
             "full-width digits and full stop": ok.replace("<b>Figure 1.1.</b>", "<b>図１．１</b>"),
-            "a Limits line": ok + '<p class="leftout"><b>Limits:</b> the audio was not heard.</p>',
+            "the time's forms": ok.replace("<p>Point 0 of video 01, with its time.</p>",
+                                           '<p>(V01 0:45), (V01 4:12), (V01 12:05) and (V01 1:04:12); a stretch (V01 3:55 to 4:04), '
+                                           '(V01 0:12, 0:20); linked (<a href="https://youtu.be/x?t=12">V01 0:12</a>); '
+                                           "another video's (V02 03:00), one with none (00:17), <code>V01 00:17</code></p>"),
+            "a quote's own words with any time": ok.replace('"The exact words."', '"At V01 00:17 I said so."'),
+            "Type I errors": ok.replace("<p>Point 0 of video", "<p>A Type I error, and In VS Code I always, at point 0 of video"),
+            "Type-I, hyphenated": ok.replace("<p>Point 0 of video", "<p>Avoid a Type-I error. Point 0 of video"),
+            "I think in brackets after a capital": ok.replace("<p>Point 0 of video", "<p>Then Go (I think) to point 0 of video"),
+            "a capital word 250 spaces before I": ok.replace("<p>Point 0 of video", "<p>Type" + " " * 250 + "I errors at point 0 of video"),
+            "So I looked, a miss the brief accepts": ok.replace("<p>Point 0 of video", "<p>So I looked. Point 0 of video"),
+            "I/O": ok.replace("<p>Point 0 of video", "<p>Disk I/O at point 0 of video"),
+            "quoted words": ok.replace("<p>Point 0 of video", '<p>It says "I agree" and “I’m in”, point 0 of video'),
+            "I in code and a q": ok.replace("<p>Point 0 of video", "<p><code>I = 1</code> and <q>I am</q> at point 0 of video"),
+            "I in the title and credit line": ok.replace("Video 01: Less &lt; more", "What I Tried").replace("Channel: Chan.", "Channel: I. Chan."),
+            "a word ending in I": ok.replace("<p>Point 0 of video", "<p>Hawaii and naïve, point 0 of video"),
         }
         for why, text in passing.items():
             with self.subTest(why):
                 shutil.rmtree(self.dir / "chapters", ignore_errors=True)
                 book = self.book({"01.html": text, "02.html": chapter_body("02")})
                 mb.check_page(book, mb.book_chapters(self.dir))
-        cover = f'<figure class="cover"><img src="pictures/{pic}" alt="x"><figcaption>From video 1.</figcaption></figure>'
-        mb.check_page(self.book({"01.html": ok}, front=cover), mb.book_chapters(self.dir))
+        shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+        mb.check_page(self.book({"01.html": ok}, cover=self.cover()), mb.book_chapters(self.dir))
+        bare = self.book({"01.html": ok}, front="")  # no page of its own before the chapters
+        self.raw(bare.read_text(encoding="utf-8").replace("<h2>What this book teaches</h2>", "", 1), "book.html")
+        self.assertIsNone(mb.check_page(bare, mb.book_chapters(self.dir)).parts.teaches)
+        foreign = self.book({"01.html": ok.replace("<p>Point 0", "<p>I sistemi a point 0")}).read_text(encoding="utf-8")
+        for lang, refused in (("it", False), ("en-GB", True), ("EN", True), ("", False), (None, True)):
+            with self.subTest(lang=lang):  # the "I" check is skipped only when the page's language is given and not English
+                html = "<html>" if lang is None else f'<html lang="{lang}">'
+                book = self.raw(foreign.replace('<html lang="en">', html), "book.html")
+                if refused:
+                    with self.assertRaises(mb.BriefError):
+                        mb.check_page(book, mb.book_chapters(self.dir))
+                else:
+                    mb.check_page(book, mb.book_chapters(self.dir))
 
     def test_the_book_look_draws_no_box_border_shading_or_outline_behind_any_text(self):
         for look, css in mb.BOOK_LOOKS.items():
@@ -736,102 +989,401 @@ class MakeBriefTest(unittest.TestCase):
                                                         ("border-collapse", "collapse"), ("border-top", f"1px solid {soft}")]))
                 self.assertRegex(css, r"@page \{[^{}]*background: " + page)
                 self.assertRegex(css, r"th, td \{[^{}]*border-top")
+                self.assertNotRegex(css, r"font-size:\s*(?:[0-9]|10)px", "no type of 10px or lower")
+                self.assertNotRegex(css, r"(?<![-\w])(?:left|right|top|bottom)\s*:", "logical properties only")
 
-    def test_each_chapters_word_count_leaves_out_captions_and_alt_text(self):
+    def test_each_chapters_word_count_leaves_out_its_conclusion_left_out_captions_and_alt_text(self):
         pic = PICTURE.replace(" ", "%20")
         book = self.book({
-            "01.html": f'<h2 id="ch01">One two</h2><p class="credit">three  four</p><figure class="small">'
-                       f'<img src="pictures/{pic}" alt="alt words never counted"><figcaption><b>Figure 1.1.</b> caption '
-                       f'words not counted</figcaption></figure></figcaption><p class="leftout"><b>Left out:</b> nothing.'
-                       f'</p>',  # a stray </figcaption> does not stop the count
-            "02.html": '<h2 id="ch02" dir="rtl" lang="ar">مرحبا بالعالم</h2><p class="leftout">لا شيء</p>'})
-        self.assertEqual(mb.check_page(book, mb.book_chapters(self.dir)).words, {"ch01": 7, "ch02": 4})
+            "01.html": f'<h2 id="ch01">One two</h2><p class="credit">three  four</p><h3 id="ch01-s1">five</h3><figure>'
+                       f'<img src="pictures/{pic}" alt="alt words never counted" data-crop="0 0 100 100"><figcaption><b>Figure '
+                       f'1.1.</b> caption words not counted</figcaption></figure></figcaption><p>six <b>seven</b></p>'
+                       '<div class="end"><h3 id="ch01-end">Chapter conclusion</h3><p>three more words</p><h4>Check '
+                       'yourself</h4><ol><li>never counted</li><li>nor this</li></ol></div><p class="leftout"><b>Left out:</b> '
+                       "nothing at all.</p>",  # a stray </figcaption> does not stop the count
+            "02.html": '<h2 id="ch02" dir="rtl" lang="ar">مرحبا بالعالم</h2><h3 id="ch02-s1">قسم</h3>'
+                       '<div class="end"><h3 id="ch02-end">خلاصة</h3><p>كلمة</p><h4>س</h4><ol><li>أ</li><li>ب</li></ol></div>'
+                       '<p class="leftout">لا شيء</p>'})
+        self.assertEqual(mb.check_page(book, mb.book_chapters(self.dir)).words, {"ch01": (7, 5), "ch02": (3, 2)})
 
-    def test_a_chapter_starts_a_new_page_only_when_less_than_a_third_of_the_page_is_left(self):
+    def test_every_chapter_opens_a_page_and_the_cover_has_page_one_alone_with_no_number(self):
+        self.edge_or_skip()
+        counts = (1, 9, 2, 14, 0)  # short chapters among long ones: none runs on after another
+        book = self.book({f"{n:02d}.html": chapter_body(f"{n:02d}", k) for n, k in enumerate(counts, 1)}, cover=self.cover())
+        code, out, err, copies = self.made(book)
+        self.assertEqual(code, 0, err)
+        pdf = book.with_suffix(".pdf")
+        at, texts = places(pdf), page_texts(pdf)
+        ids = [i for i in re.findall(r' id="([\w-]+)"', copies[-1]) if i in at]  # in book order
+        self.assertFalse(any(t.startswith("1") for t in texts[0]), "the cover's page holds no number")
+        self.assertIn("THE SERIES", "".join(texts[0]).upper())
+        for n, text in enumerate(texts[1:], 2):  # Edge draws a page's number first
+            self.assertTrue(any(t.startswith(str(n)) for t in text), f"page {n} carries its number: {[t[:9] for t in text]}")
+        cover = ("mb-title", "mb-what", "mb-cover", "mb-facts")
+        self.assertEqual({at[i][0] for i in cover}, {1})
+        self.assertGreater(min(page for i, (page, _) in at.items() if i not in cover), 1, "nothing but the cover is on page 1")
+        for n in range(1, len(counts) + 1):
+            label = f"mb-ch{n:02d}"
+            page, depth = at[label]
+            self.assertAlmostEqual(depth, mb.LABEL_TOP, delta=1, msg=f"chapter {n}'s label opens its page")
+            self.assertTrue(all(at[i][0] < page for i in ids[:ids.index(label)]), f"nothing before chapter {n} shares its page")
+
+    def test_with_a_long_title_and_a_tall_cover_crop_the_title_keeps_to_three_lines_and_the_facts_land_below_the_picture(self):
+        self.edge_or_skip()
+        self.fonts_or_skip("segoeui.ttf", "segoeuib.ttf")
+        title = ("A very long playlist title about extending agents with tools, servers and plugins, read whole " * 2).strip()
+        book = self.book({"01.html": chapter_body("01")}, cover=self.cover("40 0 60 100"), title=title)
+        code, out, err, copies = self.made(book)
+        self.assertEqual(code, 0, err)
+        size = float(re.search(r'<h1 id="mb-title" style="font-size: ([\d.]+)pt">', copies[-1]).group(1))
+        self.assertLess(size, 60, "a long title is set smaller")
+        at = places(book.with_suffix(".pdf"))
+        lines = (at["mb-what"][1] - at["mb-title"][1] - 18) / (size * 1.02)
+        self.assertLessEqual(lines, 3.2, f"the title takes {lines:.2f} lines")
+        self.assertEqual({at[i][0] for i in ("mb-title", "mb-what", "mb-cover", "mb-facts")}, {1})
+        self.assertGreater(at["mb-facts"][1], at["mb-cover"][1], "the facts line lands below the picture")
+
+    def title_size(self, title):
+        """The cover title's size as the tool sets it (assemble), for a book with no picture."""
+        shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+        check = mb.check_page(self.book({"01.html": bare_chapter("01", "<p>x</p>")}, title=title), mb.book_chapters(self.dir))
+        events, _ = mb.assemble(check, mb.book_model(check), None)
+        return next(e[2]["style"] for e in events if e[0] == "start" and e[1] == "h1")
+
+    def test_a_title_of_wide_characters_counts_each_twice_toward_its_size(self):
+        latin = self.title_size("a" * 80)
+        self.assertEqual(latin, "font-size: 23.8pt")
+        for wide in ("漢" * 40, "Ａ" * 40, "漢字" * 10 + "a" * 40):
+            with self.subTest(wide):
+                self.assertEqual(self.title_size(wide), latin, "a wide character prints about twice as wide")
+
+    def test_a_title_too_long_for_three_lines_at_the_floor_prints_at_the_floor_and_the_book_still_builds(self):
+        title = ("A very long playlist title about extending agents with tools, servers and plugins, read whole " * 3)[:260]
+        self.assertEqual(self.title_size(title), f"font-size: {mb.TITLE_FLOOR:.1f}pt", "never under the floor")
+        self.edge_or_skip()
+        book = self.book({"01.html": chapter_body("01")}, cover=self.cover(), title=title)
+        code, out, err, copies = self.made(book)
+        self.assertEqual(code, 0, err)
+        self.assertIn(f'<h1 id="mb-title" style="font-size: {mb.TITLE_FLOOR:.1f}pt">', copies[-1])
+        at = places(book.with_suffix(".pdf"))
+        self.assertEqual({at[i][0] for i in ("mb-title", "mb-what", "mb-cover", "mb-facts")}, {1})
+
+    def test_a_hand_off_keeps_its_own_direction_and_language(self):
+        book = self.book({"01.html": bare_chapter("01", "<p>x</p>")})
+        self.raw(book.read_text(encoding="utf-8").replace('<p data-after="ch01">', '<p data-after="ch01" dir="rtl" lang="ar">'),
+                 "book.html")
+        check = mb.check_page(book, mb.book_chapters(self.dir))
+        events, _ = mb.assemble(check, mb.book_model(check), None)
+        copy = mb.rebuild(mb.SimpleNamespace(events=events, styles=[], heading=check.heading))
+        self.assertIn('<p class="handoff" dir="rtl" lang="ar">From video 01', copy)
+
+    def test_an_80_kb_paragraph_is_checked_in_well_under_two_seconds(self):
+        # each run the I check, the time check and the tree once read back to the paragraph's start (review 2)
+        run = "Type I and (V01 0:12) <a>(</a> </i>"
+        paragraph = "<p>" + "<b>" * 300 + run * (80_000 // len(run)) + "</b>" * 300 + "</p>"
+        book = self.book({"01.html": bare_chapter("01", paragraph)})
+        start = time.perf_counter()
+        check = mb.check_page(book, mb.book_chapters(self.dir))
+        self.assertLess(time.perf_counter() - start, 1.0)
+        self.assertGreater(check.words["ch01"][0], 10_000, "the paragraph was read whole")
+
+    def test_the_contents_has_its_own_page_and_names_the_pages_each_heading_lands_on_in_both_looks(self):
+        self.edge_or_skip()
+        more = '<h3 id="ch{nn}-s2">The second part</h3><h4>2. More.</h4>' + "<p>A further point, said plainly and at length.</p>" * 30
+        chapters = {f"{n:02d}.html": chapter_body(f"{n:02d}", 40).replace(END.format(nn=f"{n:02d}"),
+                                                                           more.format(nn=f"{n:02d}") + END.format(nn=f"{n:02d}"))
+                    for n in (1, 2, 3)}
+        book = self.book(chapters)
+        heads = [f"ch{n:02d}{s}" for n in (1, 2, 3) for s in ("", "-s1", "-s2", "-end")] + ["conclusion", "conclusion-s1", "glossary"]
+        words = mb.check_page(book, mb.book_chapters(self.dir)).words
+        for look in ("white", "black"):
+            with self.subTest(look):
+                code, out, err, copies = self.made(book, look)
+                self.assertEqual(code, 0, err)
+                pdf, final = book.with_suffix(".pdf"), copies[-1]
+                at = places(pdf)
+                self.assertIn(mb.BOOK_LOOKS[look], final)
+                written = {i: p for p, i in re.findall(r'<p class="(?:ch|sec)"><span class="page">([\d-]+)</span><a href="#([\w-]+)">',
+                                                        final)}
+                self.assertEqual(list(written), heads, "the contents lists these headings, in book order")
+                for i in heads:
+                    self.assertEqual(int(written[i].split("-")[0]), at[i][0], f"{i}'s line names the page it starts on")
+                for a, b in (("ch01", "ch02"), ("ch02", "ch03"), ("ch03", "conclusion"), ("conclusion", "glossary")):
+                    self.assertEqual(int(written[a].split("-")[-1]), at[b][0] - 1, f"{a} runs to the page before {b}")
+                self.assertEqual(written["glossary"], str(at["glossary"][0]), "the Glossary's line carries its first page only")
+                for n in (1, 2, 3):
+                    self.assertEqual(written[f"ch0{n}-end"].split("-")[-1], written[f"ch0{n}"].split("-")[-1])
+                self.assertIn('<span class="n">Chapter 2</span> Video 02: Less &lt; more</a>', final)
+                self.assertEqual(at["ch01"][0], 4, "the cover, the contents, What this book teaches, then chapter 1")
+                data = pdf.read_bytes()
+                self.assertEqual(len(re.findall(rb"/Subtype /Link[^>]*?/Dest /(?:ch|conclusion|glossary)", data)), len(heads))
+                self.assertNotIn(b"file:", data)
+                self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "book.pdf", "chapters", "pictures"])
+                count = int(re.match(rf"{re.escape(str(pdf))}\n(\d+) pages; ", out).group(1))
+                foot = "".join(re.findall(r"; gap at the foot of pages? [\d, ]+", out))  # each long chapter's figure, past the bound
+                self.assertEqual(out, f"{pdf}\n{count} pages; " + ", ".join(f"ch0{n} {written[f'ch0{n}']}" for n in (1, 2, 3))
+                                 + f", conclusion {written['conclusion']}{foot}\nwords: "
+                                 + ", ".join(f"{i} {w} (conclusion {c})" for i, (w, c) in words.items()) + "\n")
+                self.assertRegex(final, r"<h4>Check yourself</h4><ol><li>What is the lesson\?</li><li>Where is it used\?</li></ol>"
+                                        r'</div><p class="handoff">From video 01, <b>on</b> to the next\.</p><p class="leftout">',
+                                 "the hand-off lands after the questions and before Left out")
+                self.assertNotIn("data-after", final)
+                self.assertNotIn('id="handoffs"', final)
+
+    def test_a_sections_span_ends_the_page_before_when_its_next_section_opens_a_page_and_a_figure_that_cannot_move_is_named(self):
         self.edge_or_skip()
         self.fonts_or_skip("georgia.ttf", "segoeui.ttf")
-        counts = (2, 9, 4, 12, 1, 7, 15, 3, 10, 6, 13, 5)
-        chapters = {f"{n:02d}.html": chapter_body(f"{n:02d}", k).replace('<p class="leftout">', f'<p class="leftout" id="end{n:02d}">')
-                    for n, k in enumerate(counts, 1)}
-        book = self.book(chapters, back="<p>" + "".join(f'<a href="#end{n:02d}">end</a> ' for n in range(1, len(counts))) + "</p>")
-        code, out, err = run_main(book, "--book", "white")
+        lines = "".join(f"<p>Line {k}.</p>" for k in range(14))
+        chapter = (f'<h2 id="ch01">Spans</h2><h3 id="ch01-s1">The part</h3>{lines}<h3 id="ch01-s2">The second part</h3>'
+                   + figure("1.1", crop="0 0 100 100") + END.format(nn="01") + LEFT_OUT)
+        book = self.book({"01.html": chapter})
+        code, out, err, copies = self.made(book)
         self.assertEqual(code, 0, err)
-        at, moved, ran_on = places(book.with_suffix(".pdf")), 0, 0
-        for n in range(2, len(counts) + 1):
-            (end_page, end), (page, top) = at[f"end{n - 1:02d}"], at[f"ch{n:02d}"]
-            if page == end_page:
-                ran_on += 1
-                self.assertGreaterEqual(CONTENT - top, CONTENT / 3, f"ch{n:02d} ran on with less than a third below it")
-            else:
-                moved += 1  # the gap, the heading and the Left out line take about 70 points beyond the third
-                self.assertEqual((page, top), (end_page + 1, 0), f"ch{n:02d} moved, so it opens the next page")
-                self.assertLess(CONTENT - end, CONTENT / 3 + 90, f"ch{n:02d} moved with more than a third left")
-        self.assertTrue(moved and ran_on, f"both cases are tested: {moved} moved, {ran_on} ran on")
+        at = places(book.with_suffix(".pdf"))
+        s2 = at["ch01-s2"]
+        self.assertEqual(s2[1], 0, "the fixture's second section opens a page, carried by its figure")
+        self.assertEqual(re.search(r'<span class="page">([\d-]+)</span><a href="#ch01-s1">', copies[-1]).group(1), str(s2[0] - 1),
+                         "the first section's span ends the page before")
+        self.assertEqual(at["mb-f1"][0], s2[0])
+        self.assertIn(f"; gap at the foot of page {s2[0] - 1}\n", out, "the figure could not move past the conclusion")
+        self.assertEqual(len(copies), 2, "a figure that cannot move costs no print")
 
-    def test_the_cover_has_page_one_and_what_the_book_teaches_shares_page_two_with_the_contents(self):
+    def test_a_cut_picture_prints_at_its_width_with_its_caption_under_it(self):
         self.edge_or_skip()
-        pic = PICTURE.replace(" ", "%20")
-        front = (f'<p id="promise">After this book you will be able to read a frame.</p><figure class="cover"><img '
-                 f'src="pictures/{pic}" alt="a blue frame"><figcaption>A frame from video 1.</figcaption></figure>'
-                 '<p>For someone new to frames. 3 videos, 9:00 in all.</p><h2 id="teaches">What this book teaches</h2>'
-                 + "<p>" + "A line of what the book teaches. " * 45 + "</p>")
-        book = self.book({f"0{n}.html": chapter_body(f"0{n}") for n in (1, 2, 3)}, front=front,
-                         back='<p><a href="#promise">p</a> <a href="#teaches">t</a> <a href="#contents">c</a></p>')
-        code, out, err = run_main(book, "--book", "white")
+        chapter = chapter_body("01").replace(figure("1.1"), figure("1.1", crop="25 0 75 75") + figure("1.2", crop="0 0 30 20")
+                                             + f'<div class="pair">{figure("1.3", crop="0 0 40 50")}{figure("1.4", crop="60 50 100 100")}</div>')
+        book = self.book({"01.html": chapter})
+        pictures = {p.name: p.read_bytes() for p in (self.dir / "pictures").iterdir()}
+        code, out, err, copies = self.made(book)
         self.assertEqual(code, 0, err)
-        at = places(book.with_suffix(".pdf"))
-        self.assertEqual(at["promise"][0], 1)
-        self.assertEqual((at["teaches"][0], at["contents"][0]), (2, 2), "the cover has page 1; the front shares page 2")
-        self.assertGreater(at["contents"][1], CONTENT * 0.4, "the fixture's front fills about half a page")
-        self.assertLessEqual(at["ch01"][0], 3)
+        pdf = book.with_suffix(".pdf")
+        w, h = Image.open(self.dir / "pictures" / PICTURE).size
+        cuts = [(w // 2, h * 3 // 4), (w * 3 // 10, h // 5), (w * 2 // 5, h // 2), (w * 2 // 5, h // 2)]
+        # B3: the crop's share of the frame width times 10 in, at most 5.3 in wide and 3.4 in tall, 2.5 in in a pair
+        want = [min(5.0, 5.3, 3.4 * cuts[0][0] / cuts[0][1]), min(3.0, 5.3, 3.4 * cuts[1][0] / cuts[1][1]), 2.5, 2.5]
+        widths = [float(x) for x in re.findall(r'style="width: ([\d.]+)in" id="mb-f\d"', copies[-1])]
+        for got, asked in zip(widths, want, strict=True):
+            self.assertAlmostEqual(got, asked, delta=0.01)
+        drawn = sorted(drawn_widths(pdf))
+        for got, asked in zip(drawn, sorted(want), strict=True):
+            self.assertAlmostEqual(got, asked, delta=0.02, msg="each picture prints at its width")
+        sizes = sorted((int(a), int(b)) for a, b in re.findall(rb"/Subtype\s*/Image[^>]*?/Width\s+(\d+)[^>]*?/Height\s+(\d+)",
+                                                                 pdf.read_bytes()))
+        self.assertEqual(len(sizes), 4, "each picture is its own cut")
+        for (a, b), (c, d) in zip(sizes, sorted(cuts)):
+            self.assertLessEqual(abs(a - c) + abs(b - d), 2, "each picture is its cut")
+        at = places(pdf)
+        for k in (1, 2, 3, 4):
+            self.assertEqual(at[f"mb-c{k}"][0], at[f"mb-f{k}"][0], f"caption {k} is on its picture's page")
+            self.assertGreater(at[f"mb-c{k}"][1], at[f"mb-f{k}"][1], f"caption {k} is under its picture")
+        self.assertEqual(at["mb-c3"][1], at["mb-c4"][1], "a pair's captions stand side by side")
+        self.assertEqual({p.name: p.read_bytes() for p in (self.dir / "pictures").iterdir()}, pictures)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "book.pdf", "chapters", "pictures"])
+        self.assertTrue(all(re.fullmatch(r"\.make-brief-cuts-[\w-]+/[0-4]\.jpg", s)
+                            for s in re.findall(r'<img src="([^"]+)"', copies[-1])), "a cut is named by figure order")
 
-    def test_a_figure_lands_on_the_page_of_the_paragraph_before_it(self):
-        self.edge_or_skip()  # medium and full only: a small figure floats, which no break rule holds (module notes)
+    def pass_book(self, after_figure, before=14):
+        """A one-chapter book whose figure misses the foot of chapter 1's first page, followed by after_figure."""
+        lines = "".join(f"<p>Line {k}.</p>" for k in range(before))
+        chapter = (f'<h2 id="ch01">Figures</h2><h3 id="ch01-s1">The part</h3>{lines}<p>Figure 1.1 shows it.</p>'
+                   + figure("1.1", crop="0 0 100 100") + after_figure + END.format(nn="01") + LEFT_OUT)
+        return self.book({"01.html": chapter})
+
+    def test_a_figure_that_does_not_fit_moves_down_and_the_text_comes_up(self):
+        self.edge_or_skip()
         self.fonts_or_skip("georgia.ttf", "segoeui.ttf")
-        points = "".join("<p>Filler words of the point.</p>" * (k % 5) + f'<p id="p{k}">Figure 1.{k} shows it.</p>'
-                         + figure(f"1.{k}", ("full", "medium")[k % 2], extra=f' id="f{k}"') for k in range(1, 13))
-        book = self.book({"01.html": f'<h2 id="ch01">Figures</h2>{points}<p class="leftout"><b>Left out:</b> nothing.</p>'},
-                         back="<p>" + "".join(f'<a href="#p{k}">p</a> <a href="#f{k}">f</a> ' for k in range(1, 13)) + "</p>")
-        code, out, err = run_main(book, "--book", "white")
+        code, out, err, copies = self.made(self.pass_book(AFTER))
         self.assertEqual(code, 0, err)
-        at = places(book.with_suffix(".pdf"))
-        for k in range(1, 13):
-            self.assertEqual(at[f"p{k}"][0], at[f"f{k}"][0], f"figure 1.{k}")
-        self.assertTrue(any(at[f"p{k}"][1] < 1 for k in range(1, 13)), "some figure took its paragraph to a new page")
+        first, last = copies[0], copies[-1]
+        self.assertLess(first.index('id="mb-f1"'), first.index("Point 0 after"), "the first print keeps the order written")
+        self.assertGreater(last.index('id="mb-f1"'), last.index("Point 0 after"), "the text after the figure came up")
+        at = places(self.dir / "book.pdf")
+        mark, picture = at["mb-m1"], at["mb-f1"]
+        self.assertTrue(picture[0] == mark[0] or CONTENT - mark[1] <= mb.GAP_PT, "no gap over 0.75 in is left above it")
+        self.assertNotIn("gap at the foot", out)
+        self.assertLessEqual(len(copies), 1 + 3 + 1, "the pass keeps to its bound, then the last print")
+
+    def test_a_figure_under_a_heading_moves_with_the_heading_never_left_at_a_pages_foot(self):
+        self.edge_or_skip()
+        self.fonts_or_skip("georgia.ttf", "segoeui.ttf")
+        self.pass_book(AFTER)
+        chapter = (self.dir / "chapters" / "01.html").read_text(encoding="utf-8").replace(
+            "<p>Figure 1.1 shows it.</p><figure>", '<p>Figure 1.1 shows it.</p><h3 id="ch01-s2">Under a heading</h3><figure>')
+        (self.dir / "chapters" / "01.html").write_text(chapter, encoding="utf-8")
+        code, out, err, copies = self.made(self.dir / "book.html")
+        self.assertEqual(code, 0, err)
+        self.assertLess(copies[0].index('id="mb-m1"'), copies[0].index('id="ch01-s2"'), "the mark stands above the heading")
+        at = places(self.dir / "book.pdf")
+        self.assertLess(at["ch01-s2"][1], CONTENT - 72, "the heading is not left at the foot of its page")
+        mark, picture = at["mb-m1"], at["mb-f1"]
+        self.assertTrue(picture[0] == mark[0] or CONTENT - mark[1] <= mb.GAP_PT)
+
+    def test_a_move_that_does_not_shrink_the_gap_is_undone(self):
+        self.edge_or_skip()
+        self.fonts_or_skip("georgia.ttf", "segoeui.ttf")
+        quote = "<blockquote>" + "A long quote that is kept whole on one page. " * 60 + "</blockquote><p>After the quote.</p>"
+        code, out, err, copies = self.made(self.pass_book(quote))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(copies), 3, "the first print, the move that was undone, the last print")
+        self.assertGreater(copies[1].index('id="mb-f1"'), copies[1].index("<blockquote"), "the move was tried")
+        self.assertLess(copies[2].index('id="mb-f1"'), copies[2].index("<blockquote"), "and undone")
+        at = places(self.dir / "book.pdf")
+        self.assertIn(f"; gap at the foot of page {at['mb-m1'][0]}\n", out)
+
+    def fake_book(self, after_figure=""):
+        chapter = (f'<h2 id="ch01">Figures</h2><h3 id="ch01-s1">The part</h3><p>Figure 1.1 shows it.</p>{figure("1.1")}'
+                   f'{after_figure}{END.format(nn="01")}{LEFT_OUT}')
+        book = self.book({"01.html": chapter})
+        book.with_suffix(".pdf").write_bytes(b"earlier")
+        return book
+
+    def fake_print(self, prints, fault=lambda n, at: None):
+        """Mocks Edge and the reading of its PDF: each print lands the book well (chapter 1 on pages 4 and 5, its
+        figure opening page 5 over a gap that each move shrinks by a point) unless fault changes print n's places."""
+        def printed(page, text, out, seconds):
+            self.assertEqual(seconds, mb.BOOK_SECONDS)
+            out.write_bytes(b"%PDF-")
+            prints.append(text)
+
+        def read(pdf, ids):
+            n = len(prints)
+            at = {i: (1, 100.0) for i in ids}
+            at.update({"mb-ch01": (4, 39.0), "ch01": (4, 70.0), "ch01-s1": (4, 120.0), "mb-m1": (4, 300.0 + n),
+                       "mb-f1": (5, 0.0), "mb-c1": (5, 230.0), "ch01-end": (5, 400.0),
+                       "conclusion": (6, 0.0), "conclusion-s1": (6, 40.0), "glossary": (7, 0.0)})
+            fault(n, at)
+            return {i: at[i] for i in ids}, 7
+        return (mock.patch.multiple(mb, make_pdf=mock.Mock(side_effect=printed), find_edge=mock.Mock(return_value=Path("edge.exe"))),
+                mock.patch.object(mb, "chapter_pages", side_effect=read))
+
+    def test_each_fault_on_the_last_print_writes_no_book(self):
+        faults = {
+            "a heading off its line": (lambda at: at.update({"ch01-s1": (5, 20.0)}), "on the last print ch01-s1 spans pages 5, not 4-5"),
+            "a span that no longer holds": (lambda at: at.update({"glossary": (8, 0.0)}), "conclusion spans pages 6-7, not 6"),
+            "a label below the top of its page": (lambda at: at.update({"mb-ch01": (4, 80.0)}),
+                                                  "ch01's label, Chapter 1, is not the first thing on page 4"),
+            "a label under the part before it": (lambda at: at.update({"mb-facts": (4, 10.0)}), "is not the first thing on page 4"),
+            "a caption on the next page": (lambda at: at.update({"mb-c1": (6, 5.0)}),
+                                           "a caption in chapters\\01.html is not under its picture on page 5"),
+            "a caption above its picture": (lambda at: at.update({"mb-f1": (5, 40.0), "mb-c1": (5, 20.0)}), "is not under its picture"),
+        }
+        for why, (fault, line) in faults.items():
+            with self.subTest(why):
+                book, prints = self.fake_book(), []
+                printer, reader = self.fake_print(prints, lambda n, at, f=fault: f(at) if n == 2 else None)
+                with printer, reader:
+                    code, out, err = run_main(book, "--book", "white")
+                self.assertEqual((code, out), (1, ""), err)
+                self.assertIn(line, err)
+                self.assertTrue(err.startswith("error: on the last print ") and err.endswith(", so no book was written\n"), err)
+                self.assertEqual(len(prints), 2, "the figure cannot move, so one print and the last")
+                self.assertEqual(book.with_suffix(".pdf").read_bytes(), b"earlier")
+                self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "book.pdf", "chapters", "pictures"])
+
+    def test_the_pass_stops_at_its_print_bound_and_at_its_time_limit(self):
+        after = "".join(f"<p>Point {k}.</p>" for k in range(20))
+        book, prints = self.fake_book(after), []
+        printer, reader = self.fake_print(prints)
+        with printer, reader:
+            code, out, err = run_main(book, "--book", "white")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(prints), 1 + 3 + 1, "one figure: 4 prints in the pass, then the last")
+        self.assertIn("; gap at the foot of page 4\n", out)
+        self.assertEqual(book.with_suffix(".pdf").read_bytes(), b"%PDF-")
+        book, prints = self.fake_book(after), []
+        printer, reader = self.fake_print(prints)
+        with printer, reader, mock.patch.object(mb, "PASS_SECONDS", 0):
+            code, out, err = run_main(book, "--book", "white")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(prints), 2, "out of time after the first print: no move, then the last print")
+
+    def test_cuts_never_touch_the_pictures_folder_and_none_is_left_after_a_good_a_refused_or_a_timed_out_run(self):
+        self.edge_or_skip()
+        (self.dir / "pictures" / "not a picture.jpg").write_bytes(b"GIF89a not a frame")
+        Image.new("RGB", (40, 30), (1, 2, 3)).save(self.dir / "pictures" / "V01 small.png")
+        before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (self.dir / "pictures").iterdir()}
+
+        def same():
+            self.assertEqual({p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (self.dir / "pictures").iterdir()}, before)
+            self.assertEqual([p.name for p in self.dir.iterdir() if p.name.startswith(".make-brief-cuts-")], [])
+        good = chapter_body("01").replace(figure("1.1"), figure("1.1") + figure("1.2", src="V01%20small.png", crop="0 0 50 50"))
+        book = self.book({"01.html": good}, cover=self.cover())
+        code, out, err, _ = self.made(book)
+        self.assertEqual(code, 0, err)
+        same()
+        (self.dir / "chapters" / "01.html").write_text(good.replace("V01%20small.png", "not%20a%20picture.jpg"), encoding="utf-8")
+        code, out, err, _ = self.made(book)
+        self.assertEqual((code, err), (1, "error: chapters\\01.html: the picture 'not a picture.jpg' cannot be read as a JPEG or PNG\n"))
+        same()
+        (self.dir / "chapters" / "01.html").write_text(good, encoding="utf-8")
+        with mock.patch.object(mb, "BOOK_SECONDS", 0.2):
+            code, out, err, _ = self.made(book)
+        self.assertEqual(code, 1, err)
+        self.assertIn("0.2", err)
+        same()
+
+    def test_a_picture_that_is_not_a_jpeg_or_png_or_is_too_large_is_refused_naming_its_chapter(self):
+        Image.new("RGB", (40, 30), (1, 2, 3)).save(self.dir / "pictures" / "frame.gif")
+        Image.new("RGB", (40, 30), (1, 2, 3)).save(self.dir / "pictures" / "frame.bmp")
+        (self.dir / "pictures" / "text.png").write_bytes(b"plain words, no picture")
+        for name in ("frame.gif", "frame.bmp", "text.png"):
+            with self.subTest(name):
+                shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+                book = self.book({"01.html": chapter_body("01").replace(PICTURE.replace(" ", "%20"), name)})
+                self.refuses(book, f"error: chapters\\01.html: the picture '{name}' cannot be read as a JPEG or PNG")
+        w, h = Image.open(self.dir / "pictures" / PICTURE).size
+        for limit, why in ((w * h - 1, "a warning"), (w * h // 3, "an error")):  # Pillow warns past its limit, errs past twice
+            with self.subTest(why), mock.patch.object(Image, "MAX_IMAGE_PIXELS", limit):
+                shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+                book = self.book({"01.html": chapter_body("01").replace(figure("1.1"), "")}, cover=self.cover())
+                self.refuses(book, f"error: the book page: the picture '{PICTURE}' is too large for the tool to open safely")
+        side = int(mb.PICTURE_PIXELS ** 0.5) + 1  # one pixel each way past the book's own bound, far under Pillow's
+        Image.new("1", (side, side)).save(self.dir / "pictures" / "huge.png")
+        with self.subTest("past the book's own bound"):
+            shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+            book = self.book({"01.html": chapter_body("01").replace(PICTURE.replace(" ", "%20"), "huge.png")})
+            self.refuses(book, "error: chapters\\01.html: the picture 'huge.png' is too large for the tool to open safely")
+        with self.subTest("a cut that cannot be saved"), mock.patch.object(Image.Image, "save", side_effect=OSError("disk full")):
+            shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+            self.refuses(self.book({"01.html": chapter_body("01")}), f"error: chapters\\01.html: the cut of the picture '{PICTURE}' "
+                                                                     "could not be saved in the cuts folder beside the book page")
+        with self.subTest("cuts past the cap"), mock.patch.object(mb, "CUTS_BYTES", 1000):
+            shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+            book = self.book({"01.html": chapter_body("01")}, cover=self.cover())
+            self.refuses(book, "error: the book page: the book's pictures, cut to their crops, come to more than 0 MB, the most "
+                               "the tool writes for one book; use fewer or smaller pictures")
 
     def test_a_long_words_to_know_list_leaves_no_page_under_half_full(self):
         self.edge_or_skip()
         self.fonts_or_skip("georgia.ttf", "segoeui.ttf")
-        terms = "".join(f'<li id="w{k}"><b>Term {k}</b>: what it means, in plain words.</li>' for k in range(1, 61))
-        second = chapter_body("02").replace("</ul></div><h3>1.", f'</ul></div><div class="words"><h3>Words to know</h3>'
-                                            f"<ul>{terms}</ul></div><h3>1.", 1)
-        book = self.book({"01.html": chapter_body("01"), "02.html": second},
-                         back="<p>" + "".join(f'<a href="#w{k}">w</a> ' for k in range(1, 61)) + "</p>")
-        code, out, err = run_main(book, "--book", "white")
+        terms = "".join(f"<li><b>Term {k}:</b> what it means, in plain words.</li>" for k in range(1, 61))
+        second = chapter_body("02").replace("</ul></div><h3 id", f'</ul></div><div class="words"><h3>Words to know</h3>'
+                                            f"<ul>{terms}</ul></div><h3 id", 1)
+        book = self.book({"01.html": chapter_body("01"), "02.html": second})
+        code, out, err, _ = self.made(book)
         self.assertEqual(code, 0, err)
-        at, lowest = places(book.with_suffix(".pdf")), {}
-        self.assertEqual(at["w1"][0], at["ch02"][0], "the list starts under its chapter's heading, not on a page of its own")
-        for k in range(1, 61):
-            page, depth = at[f"w{k}"]
-            lowest[page] = max(lowest.get(page, 0), depth)
-        self.assertGreater(len(lowest), 1, "the list runs across pages")
-        for page in sorted(lowest)[:-1]:
-            self.assertGreater(lowest[page], CONTENT / 2, f"page {page} is less than half full")
+        pdf = book.with_suffix(".pdf")
+        at, texts = places(pdf), page_texts(pdf)
+        counts = [max(t.count("in plain words") for t in texts[p - 1]) for p in range(at["ch02"][0], at["ch02-s1"][0] + 1)]
+        self.assertEqual(sum(counts), 60, counts)
+        self.assertGreater(len(counts), 1, "the list runs across pages")
+        # a list that runs on from a page fills it to its foot, so only one that started a page late leaves one under half full
+        self.assertTrue(all(counts), f"the list starts under its chapter's heading and runs page to page: {counts}")
 
-    def test_chapter_pages_walks_a_nested_page_tree_and_reads_the_named_destinations(self):
+    def test_chapter_pages_walks_a_nested_page_tree_and_reads_each_place_and_its_depth(self):
         page = "<</Type /Page\n/MediaBox [0 0 612 792]\n/Parent {} 0 R>>"
         objects = {1: "<</Type /Catalog\n/Pages 2 0 R\n/Dests 9 0 R>>",
                    2: "<</Type /Pages\n/Count 4\n/Kids [3 0 R 8 0 R]>>",
                    3: "<</Type /Pages\n/Count 3\n/Kids [4 0 R 5 0 R]\n/Parent 2 0 R>>",
                    4: page.format(3), 5: "<</Type /Pages\n/Count 2\n/Kids [6 0 R 7 0 R]\n/Parent 3 0 R>>",
                    6: page.format(5), 7: page.format(5), 8: page.format(2),
-                   9: "<</ch01 [7 0 R /XYZ 6 779.25 0]\n/ch02 [8 0 R /XYZ 6 779.25 0]\n/intro [4 0 R /XYZ 6 700 0]>>"}
+                   9: "<</ch01 [7 0 R /XYZ 6 779.25 0]\n/ch02 [8 0 R /XYZ 6 792 0]\n/intro [4 0 R /XYZ 6 700 0]>>"}
         pdf = self.dir / "tree.pdf"
         pdf.write_bytes(fake_pdf(objects, 1))
-        self.assertEqual(mb.chapter_pages(pdf, ["ch01", "ch02"]), ({"ch01": 3, "ch02": 4}, 4))
+        self.assertEqual(mb.chapter_pages(pdf, ["ch01", "ch02"]), ({"ch01": (3, 12.75), "ch02": (4, 0.0)}, 4))
         with self.assertRaises(mb.BriefError) as cm:
             mb.chapter_pages(pdf, ["ch01", "ch03"])
-        self.assertIn('no place for #ch03: its chapter\'s first heading must carry id="ch03"', str(cm.exception))
+        self.assertEqual("the printed book has no place for #ch03", str(cm.exception))
         for kids in ("[4 0 R 2 0 R]", "[4 0 R 5 0 R 5 0 R]"):  # back to the root; one node listed twice
             pdf.write_bytes(fake_pdf({**objects, 3: f"<</Type /Pages\n/Count 3\n/Kids {kids}\n/Parent 2 0 R>>"}, 1))
             with self.subTest(kids):
@@ -841,48 +1393,6 @@ class MakeBriefTest(unittest.TestCase):
         pdf.write_bytes(b"%PDF-1.7\nnot a pdf this reader knows")
         with self.assertRaises(mb.BriefError):
             mb.chapter_pages(pdf, ["ch01"])
-
-    def test_a_book_whose_second_print_moves_a_chapter_fails_and_writes_no_book(self):
-        book = self.book({"01.html": chapter_body("01"), "02.html": chapter_body("02")})
-        book.with_suffix(".pdf").write_bytes(b"earlier")
-
-        def fake_print(page, text, out, seconds):
-            self.assertEqual(seconds, mb.BOOK_SECONDS)
-            out.write_bytes(b"%PDF-")
-        landed = [({"ch01": 3, "ch02": 5}, 6), ({"ch01": 3, "ch02": 6}, 7)]
-        with mock.patch.object(mb, "make_pdf", side_effect=fake_print), \
-                mock.patch.object(mb, "chapter_pages", side_effect=landed):
-            code, out, err = run_main(book, "--book", "white")
-        self.assertEqual(code, 1)
-        self.assertEqual(err, "error: on the second print ch02 moved from page 5 to page 6, so no book was written\n")
-        self.assertEqual(book.with_suffix(".pdf").read_bytes(), b"earlier")
-        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "book.pdf", "chapters", "pictures"])
-
-    def test_a_book_in_each_look_lands_every_chapter_on_the_page_its_contents_name(self):
-        self.edge_or_skip()
-        book = self.book({f"{n:02d}.html": chapter_body(f"{n:02d}", paragraphs=70) for n in (1, 2, 3)})
-        ids = ["ch01", "ch02", "ch03"]
-        for look in ("white", "black"):
-            with self.subTest(look), mock.patch.object(mb, "make_pdf", wraps=mb.make_pdf) as printer:
-                code, out, err = run_main(book, "--book", look)
-                self.assertEqual(code, 0, err)
-                pdf = book.with_suffix(".pdf")
-                pages, count = mb.chapter_pages(pdf, ids)
-                words = mb.check_page(book, mb.book_chapters(self.dir)).words
-                self.assertEqual(out, f"{pdf}\n{count} pages; chapters start on "
-                                 + ", ".join(f"page {pages[i]} ({i})" for i in ids) + "\n"
-                                 + "words: " + ", ".join(f"{i} {words[i]}" for i in ids) + "\n")
-                self.assertGreater(count, 8, "a page tree this long nests, so the walk is tested")
-                self.assertEqual(sorted(pages.values()), list(pages.values()))
-                self.assertEqual(printer.call_count, 2)
-                final = printer.call_args_list[1].args[1]
-                self.assertIn(mb.BOOK_LOOKS[look], final)
-                for i in ids:  # the contents number equals the page the PDF puts the chapter on
-                    self.assertRegex(final, rf'<a href="#{i}">[^<]*</a><span class="page">{pages[i]}</span>')
-                data = pdf.read_bytes()
-                self.assertEqual(len(re.findall(rb"/Subtype /Link[^>]*?/Dest /ch0\d", data)), 3, "each line links")
-                self.assertNotIn(b"file:", data)
-                self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "book.pdf", "chapters", "pictures"])
 
     def test_a_book_page_is_made_only_by_book_and_a_book_has_no_word_form(self):
         book = self.book({"01.html": chapter_body("01")})
@@ -899,66 +1409,41 @@ class MakeBriefTest(unittest.TestCase):
                               "a book has no Word form\n")
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["book.html", "chapters", "pictures"])
 
-    def test_with_short_chapters_the_cover_has_page_one_and_the_rest_runs_on(self):
-        self.edge_or_skip()
-        for n in (1, 2, 3):
-            (self.dir / "chapters").mkdir(exist_ok=True)
-            (self.dir / "chapters" / f"0{n}.html").write_text(f'<h2 id="ch0{n}">Video {n}</h2><p>One paragraph.</p>'
-                                                              '<p class="leftout"><b>Left out:</b> nothing.</p>',
-                                                              encoding="utf-8")
-        contents = "".join(f'<li><a href="#ch0{n}">Video {n}</a></li>' for n in (1, 2, 3))
-        book = self.book_page(f'<h1>Book</h1><p>Summary. <a href="#contents">Contents</a>, <a href="#intro">Introduction</a></p>'
-                              f'<nav id="contents"><h2>Contents</h2><ol>{contents}</ol></nav><h2 id="intro">Introduction</h2>'
-                              f"<p>Words.</p>{mb.BOOK_MARK}<h2>Closing</h2><p>Last words.</p>")
-        ids = ["contents", "intro", "ch01", "ch02", "ch03"]
-        for look in ("white", "black"):
-            with self.subTest(look):
-                code, out, err = run_main(book, "--book", look)
-                self.assertEqual(code, 0, err)
-                pages, count = mb.chapter_pages(book.with_suffix(".pdf"), ids)
-                self.assertEqual(pages["contents"], 2, "the cover, before the first <h2>, has page 1 to itself")
-                self.assertEqual(pages["intro"], 2, "the contents forces no page after it")
-                self.assertEqual(pages["ch01"], 2, "a chapter runs on")
-                self.assertEqual(count, max(pages.values()), "nothing forced a page after the last chapter")
-
-    def test_a_book_whose_contents_titles_end_at_the_right_edge_prints_in_both_looks(self):
+    def test_a_book_whose_chapter_titles_end_at_the_right_edge_prints_its_contents_in_both_looks(self):
         self.edge_or_skip()
         self.fonts_or_skip("segoeui.ttf")  # in another font this book prints with or without the fixed-width rule
-        (self.dir / "chapters").mkdir()
-        for n in range(1, 25):
-            (self.dir / "chapters" / f"{n:02d}.html").write_text(f'<h2 id="ch{n:02d}">Video {n}</h2><p>One paragraph.</p>'
-                                                                 '<p class="leftout"><b>Left out:</b> nothing.</p>',
-                                                                 encoding="utf-8")
-        # on Edge 158 titles of 131 to 134 fail without the fixed width ("000" wraps, "2" does not): the white spread
-        # in steps of 3 still meets that band of 4 if another Edge or font build moves it within the spread
-        for look, lengths in (("white", range(121, 146, 3)), ("black", (133,))):
+        # on Edge 158 revision 2's contents failed for titles that put its page number at the edge; the spread in steps of
+        # 3 still meets such a band if another Edge or font build moves it
+        for look, lengths in (("white", range(41, 66, 3)), ("black", (53,))):
             for length in lengths:
                 with self.subTest(look=look, length=length):
-                    contents = "".join(f'<li><a href="#ch{n:02d}">{"i" * length}</a></li>' for n in range(1, 25))
-                    book = self.book_page(f'<h1>Book</h1><nav id="contents"><ol>{contents}</ol></nav>{mb.BOOK_MARK}'
-                                          "<h2>Closing</h2>")
-                    code, out, err = run_main(book, "--book", look)
+                    shutil.rmtree(self.dir / "chapters", ignore_errors=True)
+                    book = self.book({f"{n:02d}.html": bare_chapter(f"{n:02d}", "<p>One paragraph.</p>").replace(
+                        f">Video {n}</h2>", f">{'i' * length}</h2>") for n in range(1, 25)})
+                    code, out, err, _ = self.made(book, look)
                     self.assertEqual(code, 0, err)
 
     def test_a_table_keeps_its_short_words_whole_beside_a_long_unbroken_cell(self):
         self.edge_or_skip()
         self.fonts_or_skip("segoeui.ttf")  # a row's height is measured in the book's own table font
-        heads = ["Time", "Clock", "Exposure", "Shot", "Lens", "Note"]
-        rows = [heads[:-1] + ["x" * 120]] + [["Time", "00:12", "Exposure", "f/2.8", "Lens", "Wide"]] * 3
-        table = ('<table><tr id="rh">' + "".join(f"<th>{h}</th>" for h in heads) + "</tr>"
-                 + "".join(f'<tr id="r{k}">' + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for k, row in enumerate(rows))
-                 + '</table><p id="after">After the table.</p>')
-        book = self.book({"01.html": f'<h2 id="ch01">Tables</h2>{table}<p class="leftout"><b>Left out:</b> nothing.</p>'},
-                         back="<p>" + " ".join(f'<a href="#{i}">r</a>' for i in ("rh", "r0", "r1", "r2", "r3", "after")) + "</p>")
+        def table(heads, row):
+            rows = [heads[:-1] + ["x" * 120]] + [row] * 3
+            return ("<table><tr>" + "".join(f"<th>{h}</th>" for h in heads) + "</tr>"
+                    + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>")
+        # beside it the same table with one letter in each short cell, which cannot break: the columns squeeze to the same
+        # least width in both, so the two are one height only if no short word broke (a broken word adds a line to its row)
+        words = table(["Time", "Clock", "Exposure", "Shot", "Lens", "Note"], ["Time", "00:12", "Exposure", "f/2.8", "Lens", "Wide"])
+        letters = table(["W"] * 6, ["W"] * 6)
+        book = self.book({"01.html": f'<h2 id="ch01">Tables</h2><h3 id="ch01-s1">Words</h3>{words}<h3 id="ch01-s2">Letters</h3>'
+                                     f'{letters}<h3 id="ch01-s3">After</h3>' + END.format(nn="01") + LEFT_OUT})
         for look in ("white", "black"):
             with self.subTest(look):
-                code, out, err = run_main(book, "--book", look)
+                code, out, err, _ = self.made(book, look)
                 self.assertEqual(code, 0, err)
                 at = places(book.with_suffix(".pdf"))
-                for top, below in (("rh", "r0"), ("r1", "r2"), ("r2", "r3"), ("r3", "after")):
-                    self.assertEqual(at[top][0], at[below][0], "the fixture's table sits on one page")
-                    # one line of 13px text with its padding is about 21 points; a word broken in two is about 36
-                    self.assertLess(at[below][1] - at[top][1], 28, f"row {top} is one line tall: no word broke")
+                (p1, d1), (p2, d2), (p3, d3) = (at[f"ch01-s{k}"] for k in (1, 2, 3))
+                self.assertEqual({p1, p2, p3}, {p1}, "the fixture's tables sit on one page")
+                self.assertAlmostEqual(d2 - d1, d3 - d2, delta=1.5, msg="every short word stays whole: no row grew")
 
 
 if __name__ == "__main__":
