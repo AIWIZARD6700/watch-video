@@ -72,7 +72,7 @@ Work out who and what is on screen from the frames themselves: faces, logos, on-
 - probable: the frame alone, a reasonable reading. Give your best reading and label it.
 - unknown: say what is on screen and that it is unidentified.
 
-Say which source each one rests on: seen in a frame, heard, from the description, from the pinned comment, from a comment by the uploader, or from outside research. Where the frame and the description disagree, report both. Outside research is something you offer the user; do it when they say yes, searching with words only. No frame and no passage of the transcript goes into a search.
+Say which source each one rests on: seen in a frame, heard, from the description, from the pinned comment, from a comment by the uploader, or from outside research. Where the frame and the description disagree, report both. Outside research is something you offer the user; do it when they say yes, searching with words only. The one search that needs no yes is PLAYLIST.md section 4's, for who is speaking. No frame and no passage of the transcript goes into a search.
 
 In songs, fast speech and languages the speech model handles less well, the transcript mishears names. Check each name against the description or on-screen text and list the ones you could not confirm. When the description holds a full text (lyrics, a script), compare the names and numbers in the leading text against it and list each difference, with its time, in the Cross-check.
 
@@ -105,7 +105,7 @@ If the working folder has an `AGENTS.md` that sets out a learning workflow, writ
 - What applies to our work. Specific, with the reason.
 - Built from this video. Empty until something is built because of it.
 
-After "Events and ties", open the notes with what you read and what you did not: which sheets, which single frames, whether the index was read end to end, that the description and the comments were read in full. State what you could not make out, with the time. If index_text is none, say the notes come from the frames alone.
+After "Events and ties", and before the five headings, say what you read and what you did not: which sheets, which single frames, whether the index was read end to end, that the description and the comments were read in full. State what you could not make out, with the time. If index_text is none, say the notes come from the frames alone.
 
 ## 4. Report
 

@@ -55,12 +55,13 @@ Assumptions (named here so nobody has to dig):
   least one; a <div class="pair"> holds exactly two figures and nothing else, and is never inside another.
 - Times and "I" (B1): wherever the chapter's own prefix (V07) is followed by a space and a digit, the time must be in
   the one form, (V07 4:12) or (V07 1:04:12): the prefix directly after (, no leading zero on the first part, then ),
-  " to ", a comma or a semicolon, and a link around the time holds neither bracket. Code and a quote's own words are
-  not read; a quote's speaker line is (time_form). The words I, I'm, I've, I'd and I'll are refused in the chapter's
-  own words unless the word before begins with a capital letter (Type I errors); its title, credit line, quotes,
-  code, <q> and words between paired double quotation marks are not its own (no_i). That check is skipped only when
-  the book page's <html lang> is given and is not English. Known limits, both narrow on purpose: "So I looked" passes,
-  and a time after another chapter's prefix is not read.
+  " to ", a comma or a semicolon, and a link around the time holds neither bracket. Those times are all links or all
+  plain text. Code and a quote's own words are not read; a quote's speaker line is (time_form). The words I, I'm,
+  I've, I'd and I'll are refused in the chapter's own words unless the word before begins with a capital letter
+  (Type I errors); its title, credit line, quotes, code, <q> and words between paired double quotation marks are not
+  its own (no_i). That check is skipped only when the book page's <html lang> is given and is not English. Known
+  limits, all narrow on purpose: "So I looked" passes, a time after another chapter's prefix is not read, and in a
+  comma list of times only the first is read, so a plain time after a linked first one passes.
 - The book page's parts (book_shape): its body opens with <div class="cover"> holding only, in order, <p
   class="series">, the <h1>, one <p>, a <figure> holding only its <img> when the book has a picture, and <p
   class="facts">; the <h1>, the picture and the classes cover, series and facts are the cover's alone. Then <nav
@@ -91,7 +92,8 @@ Assumptions (named here so nobody has to dig):
   facts line at the foot below the picture. The contents,
   "What this book teaches" (the one other <h2> before the chapters, which the tool marks mb-page), every chapter
   (opened by the "Chapter N" label the tool writes), the Conclusion and the Glossary each start a new page.
-  Headings keep with what follows; figures, pairs and quotes are kept whole; each caption sits under its picture.
+  Headings keep with what follows; figures, pairs, quotes, the two questions and a table that fits on a page are kept
+  whole, and a table row never splits; each caption sits under its picture.
 - The book is printed (make_book) from a copy the tool assembles (assemble): the cover's title, line, picture and
   facts given ids to measure; the contents' lines written from the book's headings (each chapter's <h2> with
   "Chapter N", under it its sections and its conclusion, then the Conclusion with its sections, and the Glossary),
@@ -272,13 +274,14 @@ blockquote { margin: 0 0 9pt; padding-inline-start: 20pt; font-style: italic; br
 .who { display: block; font-style: normal; font-size: 9.5pt; color: %(soft)s; margin-top: 1pt }
 .handoff { font-style: italic; margin-top: 10pt; break-before: avoid }
 .leftout { font-size: 9pt; line-height: 1.4; color: %(soft)s; margin: 8pt 0 0; break-before: avoid }
+.end ol { break-inside: avoid }
 figure { margin: 6pt 0 12pt; break-inside: avoid }
 figure img { display: block; height: auto; margin-inline: auto }
 figcaption { font-size: 9.5pt; line-height: 1.35; color: %(soft)s; margin-top: 4pt; text-align: center }
 .pair { display: flex; gap: 0.3in; align-items: flex-start; justify-content: center; margin: 6pt 0 12pt; break-inside: avoid }
 .pair figure { width: min-content; margin: 0 }
 .pair figcaption { text-align: start }
-table { border-collapse: collapse; font-size: 10pt } th, td { min-width: 4.3em; border-top: 1px solid %(soft)s; padding: 4px 8px; text-align: start }
+table { border-collapse: collapse; font-size: 10pt; break-inside: avoid } tr { break-inside: avoid } th, td { min-width: 4.3em; border-top: 1px solid %(soft)s; padding: 4px 8px; text-align: start }
 .mb-mark { height: 0 } .mb-links { display: none }
 """
 BOOK_LOOKS = {  # each colour at least 4.5 to 1 against its page (BRIEF.md, Colours)
@@ -705,16 +708,20 @@ def chapter_shape(root, own):
 
 
 def time_form(root, prefix):
-    """B1's one time form, wherever the chapter's own prefix is followed by a space and a digit: (V07 4:12)."""
+    """B1's one time form, wherever the chapter's own prefix is followed by a space and a digit: (V07 4:12). Those
+    cited times are all links or all plain text."""
     code = lambda c: c[0] == "code"  # noqa: E731
     texts = segments(root, lambda c: c[0] in ("code", "blockquote"))
     for quote_, _ in walk(root):  # a quote's words are the speaker's; its credit line is the chapter's
         if quote_[0] == "blockquote":
             texts += [s for who, _ in walk(quote_) if who[0] == "span" and class_of(who) == "who"
                       for s in segments(["", {}, [who]], code)]
+    plain, linked = None, False  # the first plain cited time; whether any is a link
     for text, links in texts:
         fenced = bytearray(len(text))  # 1 under each link that holds a bracket, so each time looks at its own span only
+        inside = bytearray(len(text))  # 1 under every link
         for a, b in links:
+            inside[a:b] = b"\x01" * (b - a)
             if "(" in text[a:b] or ")" in text[a:b]:
                 fenced[a:b] = b"\x01" * (b - a)
         for m in re.finditer(rf"(?<![0-9A-Za-z]){prefix}(?= [0-9])", text):
@@ -725,6 +732,13 @@ def time_form(root, prefix):
                                  f"({prefix} 4:12) or ({prefix} 1:04:12): the prefix directly after (, no leading zero on "
                                  "the first part, then ), ' to ', a comma or a semicolon, and a link around the time holds "
                                  "neither bracket")
+            if inside[s]:
+                linked = True
+            elif plain is None:
+                plain = text[max(0, s - 1):m.end() + 10]
+    if linked and plain is not None:
+        raise BriefError(f"the time {echo(plain)} is plain where the chapter's other times are links: on YouTube every time "
+                         "is a link, and a video from another site has none")
 
 
 def no_i(root):

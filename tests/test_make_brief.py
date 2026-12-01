@@ -945,8 +945,13 @@ class MakeBriefTest(unittest.TestCase):
             "full-width digits and full stop": ok.replace("<b>Figure 1.1.</b>", "<b>図１．１</b>"),
             "the time's forms": ok.replace("<p>Point 0 of video 01, with its time.</p>",
                                            '<p>(V01 0:45), (V01 4:12), (V01 12:05) and (V01 1:04:12); a stretch (V01 3:55 to 4:04), '
-                                           '(V01 0:12, 0:20); linked (<a href="https://youtu.be/x?t=12">V01 0:12</a>); '
-                                           "another video's (V02 03:00), one with none (00:17), <code>V01 00:17</code></p>"),
+                                           "(V01 0:12, 0:20); another video's (V02 03:00), one with none (00:17), "
+                                           "<code>V01 00:17</code></p>"),
+            "the time's forms, linked": ok.replace("(V01 0:12)", '(<a href="https://youtu.be/x?t=12">V01 0:12</a>)').replace(
+                "<p>Point 0 of video 01, with its time.</p>", '<p>linked (<a href="https://youtu.be/x?t=12">V01 0:12</a>); a '
+                'stretch (<a href="https://youtu.be/x?t=235">V01 3:55 to 4:04</a>), (<a href="https://youtu.be/x?t=12">V01 0:12</a>, '
+                '<a href="https://youtu.be/x?t=20">0:20</a>); another video\'s (V02 03:00), one with none (00:17), '
+                "<code>V01 00:17</code></p>"),
             "a quote's own words with any time": ok.replace('"The exact words."', '"At V01 00:17 I said so."'),
             "Type I errors": ok.replace("<p>Point 0 of video", "<p>A Type I error, and In VS Code I always, at point 0 of video"),
             "Type-I, hyphenated": ok.replace("<p>Point 0 of video", "<p>Avoid a Type-I error. Point 0 of video"),
@@ -1444,6 +1449,61 @@ class MakeBriefTest(unittest.TestCase):
                 (p1, d1), (p2, d2), (p3, d3) = (at[f"ch01-s{k}"] for k in (1, 2, 3))
                 self.assertEqual({p1, p2, p3}, {p1}, "the fixture's tables sit on one page")
                 self.assertAlmostEqual(d2 - d1, d3 - d2, delta=1.5, msg="every short word stays whole: no row grew")
+
+    def test_a_chapter_whose_cited_times_are_some_linked_and_some_plain_is_refused_and_all_of_one_kind_prints(self):
+        self.edge_or_skip()
+        link = lambda time, seconds: f'(<a href="https://youtu.be/abcDEF12345?t={seconds}">V01 {time}</a>)'  # noqa: E731
+        # every cited time linked, the approved stretch form among them; the Length and a clock on screen are no cited time
+        linked = chapter_body("01").replace("(V01 0:12)", link("0:12", 12)).replace(
+            "<p>Point 0 of video 01, with its time.</p>", f"<p>A stretch {link('3:55 to 4:04', 235)}; the clock on screen reads "
+                                                          "4:12.</p>")
+        mixed = linked.replace(link("0:12", 12) + "</figcaption>", "(V01 0:12)</figcaption>")
+        self.refuses(self.book({"01.html": mixed}), "error: chapters\\01.html: the time '(V01 0:12)' is plain where the chapter's "
+                                                    "other times are links: on YouTube every time is a link, and a video from "
+                                                    "another site has none")
+        plain = chapter_body("01").replace("<p>Point 0 of video 01, with its time.</p>", "<p>A stretch (V01 3:55 to 4:04).</p>")
+        for why, text in (("every time linked", linked), ("every time plain", plain)):
+            with self.subTest(why):
+                code, out, err, _ = self.made(self.book({"01.html": text}))
+                self.assertEqual(code, 0, err)
+
+    def test_the_two_questions_stay_on_one_page_wherever_a_chapter_ends(self):
+        self.edge_or_skip()
+        self.fonts_or_skip("georgia.ttf", "segoeui.ttf")
+        # each chapter one line longer than the last, so a chapter's end falls at every place near its page's foot
+        book = self.book({f"{n:02d}.html": bare_chapter(f"{n:02d}", "".join(f"<p>Line {k}.</p>" for k in range(n + 5)))
+                          for n in range(1, 25)})
+        code, out, err, _ = self.made(book)
+        self.assertEqual(code, 0, err)
+        counts = [tuple(max((t.count(q) for t in page), default=0) for q in ("What is the lesson?", "Where is it used?"))
+                  for page in page_texts(book.with_suffix(".pdf"))]
+        self.assertEqual(sum(a for a, _ in counts), 24, "every chapter's first question is drawn")
+        self.assertEqual([p for p, (a, b) in enumerate(counts, 1) if a != b], [], "no page holds one question without the other")
+
+    def test_a_table_row_never_splits_and_a_table_that_fits_a_page_stays_whole(self):
+        self.edge_or_skip()
+        self.fonts_or_skip("georgia.ttf", "segoeui.ttf")
+
+        def table(n, rows):
+            return ("<table><tr><th>Step</th><th>What happens</th></tr>"
+                    + "".join(f"<tr><td>{r}</td><td>start{n}x{r}. " + "Words of the step, said plainly. " * 5 + f"stop{n}x{r}.</td></tr>"
+                              for r in range(rows)) + "</table>")
+        # a table of four rows of three lines, two lines lower on each chapter's page than the last, then one taller than a page
+        chapters = {f"{n:02d}.html": bare_chapter(f"{n:02d}", "".join(f"<p>Line {k}.</p>" for k in range(2 * n)) + table(n, 4))
+                    for n in range(1, 14)}
+        chapters["14.html"] = bare_chapter("14", table(14, 40))
+        book = self.book(chapters)
+        code, out, err, _ = self.made(book)
+        self.assertEqual(code, 0, err)
+        pages = {}  # (chapter, row): the page each end of the row's long cell is drawn on
+        for p, page in enumerate(page_texts(book.with_suffix(".pdf")), 1):
+            for kind, n, r in re.findall(r"(start|stop)(\d+)x(\d+)\.", "".join(page)):
+                pages.setdefault((int(n), int(r)), {})[kind] = p
+        self.assertEqual(len(pages), 13 * 4 + 40, "every row is drawn")
+        self.assertEqual([k for k, v in pages.items() if v.get("start") != v.get("stop")], [], "no row splits across pages")
+        self.assertEqual([n for n in range(1, 14) if len({pages[n, r]["start"] for r in range(4)}) > 1], [],
+                         "a table that fits on a page stays whole")
+        self.assertGreater(len({pages[14, r]["start"] for r in range(40)}), 1, "a table taller than a page prints across pages")
 
 
 if __name__ == "__main__":
