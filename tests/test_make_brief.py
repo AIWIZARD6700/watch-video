@@ -1467,6 +1467,21 @@ class MakeBriefTest(unittest.TestCase):
                 code, out, err, _ = self.made(self.book({"01.html": text}))
                 self.assertEqual(code, 0, err)
 
+    def test_a_bare_time_in_a_limits_line_is_refused_and_the_form_it_advises_or_a_clock_in_a_paragraph_prints(self):
+        self.edge_or_skip()
+        chapter = lambda time: bare_chapter("01", "<p>The clock on screen reads 4:12.</p>") + (  # noqa: E731
+            f'<p class="leftout"><b>Limits:</b> the audio drops out at {time}; video 02 shows it at (V02 0:57).</p>')
+        for bare, advised, seconds in (("2:29", "V01 2:29", 149), ("0:00 to 0:20", "V01 0:00 to 0:20", 0),
+                                       ("00:17", "V01 0:17", 17), ("120:00", "V01 2:00:00", 7200)):
+            with self.subTest(bare):
+                self.refuses(self.book({"01.html": chapter(bare)}),
+                             f"error: chapters\\01.html: the time {bare!r} in a Left out or Limits line has no prefix; write "
+                             f"it with the chapter's own, as ({advised}), or, when it is not a time in the video, write it "
+                             "without the colon")
+                linked = f'(<a href="https://youtu.be/abcDEF12345?t={seconds}">{advised}</a>)'
+                code, out, err, _ = self.made(self.book({"01.html": chapter(linked)}))
+                self.assertEqual(code, 0, err)
+
     def test_the_two_questions_stay_on_one_page_wherever_a_chapter_ends(self):
         self.edge_or_skip()
         self.fonts_or_skip("georgia.ttf", "segoeui.ttf")

@@ -97,7 +97,7 @@ Images fill your context quickly. Write notes to disk as you go, so a context re
 
 ## 3. Write the notes
 
-If the working folder has an `AGENTS.md` that sets out a learning workflow, write the notes its way and leave `05 notes.md` as headings; in a Model learning run its video note points to the ledger. Otherwise fill in `05 notes.md` in the video folder, keeping its five headings:
+If the working folder has an `AGENTS.md` that sets out a learning workflow, write the notes its way and leave `05 notes.md` as headings; in a Model learning run its video note points to the ledger. A video note in a learning workflow is named `<posted date> - <channel> - <title>.md`, the date from the README's Posted line, unless the workflow names another form. Otherwise fill in `05 notes.md` in the video folder, keeping its five headings:
 
 - Summary. What the video is about, in a few sentences.
 - What I learned. The methods and claims in order, each with its time.

@@ -56,7 +56,8 @@ Assumptions (named here so nobody has to dig):
 - Times and "I" (B1): wherever the chapter's own prefix (V07) is followed by a space and a digit, the time must be in
   the one form, (V07 4:12) or (V07 1:04:12): the prefix directly after (, no leading zero on the first part, then ),
   " to ", a comma or a semicolon, and a link around the time holds neither bracket. Those times are all links or all
-  plain text. Code and a quote's own words are not read; a quote's speaker line is (time_form). The words I, I'm,
+  plain text. Code and a quote's own words are not read; a quote's speaker line is (time_form). In a Left out or
+  Limits line, <p class="leftout">, a time with no prefix, such as 2:29, is refused; nowhere else. The words I, I'm,
   I've, I'd and I'll are refused in the chapter's own words unless the word before begins with a capital letter
   (Type I errors); its title, credit line, quotes, code, <q> and words between paired double quotation marks are not
   its own (no_i). That check is skipped only when the book page's <html lang> is given and is not English. Known
@@ -707,10 +708,28 @@ def chapter_shape(root, own):
     return words, sum(len(s.split()) for c in end[2][:h4] for s in ([c] if isinstance(c, str) else strings(c)))
 
 
+def one_time(match):
+    """A time as B1 writes it: no leading zero on its first part, and h:mm:ss from the hour on."""
+    s = 0
+    for part in match[0].split(":"):
+        s = s * 60 + int(part)
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
 def time_form(root, prefix):
     """B1's one time form, wherever the chapter's own prefix is followed by a space and a digit: (V07 4:12). Those
-    cited times are all links or all plain text."""
+    cited times are all links or all plain text. In a Left out or Limits line, <p class="leftout">, every time carries
+    a prefix: a bare 2:29 there is refused."""
     code = lambda c: c[0] == "code"  # noqa: E731
+    clock = r"(?:[0-9]+:)?[0-9]+:[0-5][0-9]"  # a stretch or list after a prefix, (V07 3:55 to 4:04), is one match
+    for node, _ in walk(root):
+        if node[0] == "p" and class_of(node) == "leftout":
+            for m in re.finditer(rf"(?<![0-9A-Za-z:])(V[0-9]+ )?({clock})(?:(?: to |, ?|; ?){clock})*(?![0-9])",
+                                 "".join(strings(node, code))):
+                if not m[1]:  # the advice is the whole run in the one form, so 00:17 becomes 0:17 and 120:00 2:00:00
+                    raise BriefError(f"the time {echo(m[0])} in a Left out or Limits line has no prefix; write it with "
+                                     f"the chapter's own, as ({prefix} {re.sub(clock, one_time, m[0])}), or, when it "
+                                     "is not a time in the video, write it without the colon")
     texts = segments(root, lambda c: c[0] in ("code", "blockquote"))
     for quote_, _ in walk(root):  # a quote's words are the speaker's; its credit line is the chapter's
         if quote_[0] == "blockquote":
