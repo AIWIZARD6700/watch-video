@@ -1011,6 +1011,17 @@ class MakeBriefTest(unittest.TestCase):
                        '<p class="leftout">لا شيء</p>'})
         self.assertEqual(mb.check_page(book, mb.book_chapters(self.dir)).words, {"ch01": (7, 5), "ch02": (3, 2)})
 
+    def test_the_book_commands_word_count_leaves_out_the_who_is_speaking_paragraph(self):
+        self.edge_or_skip()
+        speaker = "<p>" + "These are the screens of one named person, said at length. " * 20 + "</p>"
+        plain, spoken = chapter_body("01"), chapter_body("02").replace('<div class="learn">', speaker + '<div class="learn">')
+        self.assertIn(speaker, spoken)
+        code, out, err, _ = self.made(self.book({"01.html": plain, "02.html": spoken}))
+        self.assertEqual(code, 0, err)
+        counts = re.findall(r"(ch0\d) (\d+) \(conclusion (\d+)\)", out.split("words: ")[1])
+        self.assertEqual([c[0] for c in counts], ["ch01", "ch02"])
+        self.assertEqual(counts[0][1:], counts[1][1:], "alike but for the long who-is-speaking paragraph, they count the same")
+
     def test_every_chapter_opens_a_page_and_the_cover_has_page_one_alone_with_no_number(self):
         self.edge_or_skip()
         counts = (1, 9, 2, 14, 0)  # short chapters among long ones: none runs on after another

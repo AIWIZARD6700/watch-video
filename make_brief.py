@@ -115,9 +115,10 @@ Assumptions (named here so nobody has to dig):
   print carries those pages and the book is written only when, on it, every span holds, every chapter's label is
   the first thing on its page (its depth is its 0.55 in top margin, which Edge keeps after a forced break, and
   nothing measured before it is on that page) and every caption is on its picture's page, below it (verify, B7).
-  The second line gives each chapter's word count, its text split on white space, leaving out figure captions,
-  <div class="end"> and every <p class="leftout"> (alt text is never an event), and its conclusion's, the text of
-  <div class="end"> up to its <h4>. Known limit: a language written without spaces is undercounted. BOOK_SECONDS is
+  The second line gives each chapter's word count, its text split on white space, leaving out figure captions, the
+  who-is-speaking paragraph (a top-level <p> with no class before the chapter's first section), <div class="end">
+  and every <p class="leftout"> (alt text is never an event), and its conclusion's, the text of <div class="end"> up
+  to its <h4>. Known limit: a language written without spaces is undercounted. BOOK_SECONDS is
   the limit for each print: a book of 12 chapters, 78 pages and 61 pictures of 1280x720 (38.5 MB) printed 50 times,
   49 in the dead-space pass and the last, in 125 s on the owner's machine, about 2.5 s a print, so 300 s a print
   leaves room for a playlist at its cap of 200 videos; PASS_SECONDS bounds the pass as a whole.
@@ -702,7 +703,10 @@ def chapter_shape(root, own):
     if not after or any(c[0] != "p" or class_of(c) != "leftout" for c in after):
         raise BriefError('a chapter ends with its Left out line, <p class="leftout">, after its conclusion, and holds '
                          "nothing else there")
-    left_out = lambda c: c[0] == "figcaption" or (c[0], class_of(c)) in (("div", "end"), ("p", "leftout"))  # noqa: E731
+    first = next((i for i, c in enumerate(top) if c[0] == "h3" and c[1].get("id") == own + "-s1"), 0)
+    speaker = {id(c) for c in top[:first] if c[0] == "p" and class_of(c) is None}  # who is speaking: no class, before s1
+    left_out = lambda c: (c[0] == "figcaption" or id(c) in speaker  # noqa: E731
+                          or (c[0], class_of(c)) in (("div", "end"), ("p", "leftout")))
     words = sum(len(s.split()) for s in strings(root, left_out))
     h4 = next(i for i, c in enumerate(end[2]) if isinstance(c, list) and c[0] == "h4")
     return words, sum(len(s.split()) for c in end[2][:h4] for s in ([c] if isinstance(c, str) else strings(c)))
