@@ -51,6 +51,30 @@ An agent cannot play video. watch-video turns each video into a folder of timed 
 - **Model learning.** A ledger of the craft a video teaches, written for a model to learn from. See [Model learning](#model-learning).
 - **Study.** A learning folder where the agent argues each lesson through with you before it changes how your agents work. Start it as shown in [Use](#use).
 
+## What it makes
+
+Each kind of output below is a file you can open and read. Each starts from the folders the tool makes, and each has its own reader and its own length. The pictures are pages from real outputs. There is no Teaching example yet.
+
+![Two black pages of an explainer brief: the cover, with a frame from the video and its title, and page 3, with events laid out as grids of frames](docs/gallery/explainer-brief.webp)
+
+**Explainer brief** (purpose: curiosity). For someone who wants to know what a video says and shows, without working with it. The brief is black from the cover on, and its length is the one you ask for. Each event is a grid of frames, followed by a "What it points at" note. The pictures are the cover and page 3 of an explainer brief on "Breathing Elon's Musk". See [Briefs](#briefs).
+
+![Two white pages of a learning brief: page 2, with a video frame at the top, claims set out as a problem and an answer, and a comparison table, and page 3, with more claims and two video frames](docs/gallery/learning-brief.webp)
+
+**Learning brief** (purpose: learning). For someone who will use a video's ideas in their own work. Each claim is set out as a problem and an answer, with its time, and a comparison table sets two approaches side by side. It runs five pages. It was built on a white page, from before black became the default. The pictures are pages 2 and 3 of "How to actually code with AI" (NetworkChuck, with Matt Pocock). See [Briefs](#briefs).
+
+![Two white pages of a full treatment brief: the cover, with a frame from the video, its title and a short summary, and page 5, with each event shown as a frame with its time and a line of text beneath it](docs/gallery/full-treatment-brief.webp)
+
+**Full treatment brief** (depth: full treatment). For someone who wants every event of a video, with frames beside every point. It runs 19 pages. It was built on a white page, from before black became the default. The pictures are the cover and page 5 of "How Zuckerwars was made" (Skyebrows). See [Briefs](#briefs).
+
+![Two black pages of a model learning ledger: the first page, with the video's title, channel, link, posted date, length and folders, and page 5, with numbered entries, each with its time, the words, the screen, the instruction and a status](docs/gallery/model-learning-ledger.webp)
+
+**Model learning ledger**. For a model that is to learn a craft from a video. It runs 42 pages and holds 125 entries, each with its time, the words, the screen, the instruction and a status: Said, Shown or Tested (this one has none Tested yet). It is on a black page. The pictures are the cover and page 5 of "Watch me ship a 21,000-line feature with mattpocock/skills". See [Model learning](#model-learning).
+
+![Three black pages of a playlist book: the cover with the playlist's title, the first page of its contents with the pages each chapter spans, and the opening of Chapter 1 with its credit line and its first points](docs/gallery/playlist-book.webp)
+
+**Playlist book**. For someone new to a subject, or someone already working in it, who wants a whole playlist in one book. It runs nine chapters and 67 pages, with the first page of its contents giving the pages each chapter spans, a conclusion and a glossary. The pictures are the cover, contents and Chapter 1's opening of "Building with Claude". See [A playlist](#a-playlist).
+
 ## What a run makes
 
 A run writes one folder for each video into the library. The library is `D:\Video Library` by default. When there is no D: drive, it is `Video Library` in your home folder, and the summary says so (`library_fallback`). Use `--library` to choose another folder.
@@ -138,6 +162,8 @@ The agent's side is `skill\PLAYLIST.md`. When a link has `list=` in it, the agen
 
 Then the agent makes the book. It writes only its own parts as `book.html` in the playlist folder: the cover, the place for the contents, what the book teaches, a short hand-off for the end of each chapter, and after the chapters a conclusion, a glossary and the sources with every gap. `make_brief.py "<playlist folder>\book.html" --book white` (or `black`) joins the chapter files in where the page holds `<!-- chapters -->`, in order, checks the whole book as it checks any brief page (a refused chapter is named by its file), and prints `book.pdf` beside it: the cover, the contents, "What this book teaches", every chapter and the conclusion each start on a new page; every picture is cut to the part its chapter names and printed with its caption underneath; every page but the cover carries its number alone in the bottom margin; and the contents, which the tool writes from the book's headings, lists each chapter and each of its sections with the pages it spans. The tool prints the book to find those pages, again each time it moves a picture that does not fit down past the text after it (at most as many prints as its chapters have figures, plus 3, within 600 seconds), then a second time with the pages written in, and writes no book if the second print moves a chapter or a section. A chapter may carry no style of its own and no id but its own `chNN`, its sections' `chNN-s1` onward and its conclusion's `chNN-end`, and a book is made only by `--book`: it has no Word form. Each print may take 300 seconds, a limit measured on books of about five pictures a chapter. White is dark text on a white page, for paper; black is the briefs' look. A book of 12 chapters, 78 pages and 61 pictures printed 50 times in about 125 seconds on the owner's machine.
 
+Who is speaking is worked out before the readers start. The agent looks at the channel's name, each video's README and description, any name card or lower-third in the first twenty seconds of its frames, and a web search with words only, which it runs without asking you. A card that names the person on camera or the voice confirms that name, and a card in a reader's own frames wins. The channel's name names the voice only when the video presents the voice as the channel itself. When no source names the voice, but the person on camera is one that a card or a description names in another video of the playlist, the agent writes "probably" and that name, and credits the quotes to "Narrator". A video has no one speaking only when its README says no speech was found and its captions hold no spoken words beyond sound tags such as [music] and exclamations. An interview gives each voice, by name or as a narrator the video does not name. A name a screen shows is given as whose screen it is, not as the voice, unless the speaker line already names that person as the voice. The book command checks the chapters too: it refuses a chapter whose times, written in the (V07 4:12) form, are partly links and partly plain, and a time with no prefix in a Left out or Limits line, and it tells you the one form to write. It keeps a chapter's two questions on one page, never splits a table row, and keeps a table that fits a page whole. Its word count leaves out the who-is-speaking paragraph. When you tell the agent to run a playlist without asking, it takes the whole playlist, a book for someone new to the subject, and a white page, and it names each of those picks in its report. That request also counts as your yes to fetching, once the agent has told you the cost, and the purpose and language come from your request.
+
 ## Briefs
 
 Ask for a brief when you want something for a reader: a brief, guide, handout or write-up. It can be built from one video or several.
@@ -197,6 +223,26 @@ Where it goes: the learning folder you set up with `-LearningDir` is the agent's
 In a knowledge home the agent also keeps one craft note per topic in `07 - Craft\` in its tree, and `INDEX.md` beside them lists the approved ones. Each video on a topic adds its lessons to that note as candidates. The agent shows you the exact lines it proposes, and the exact index line, and moves them into the note only on your yes to that text, writing your words and the date into the note. In a learning folder that approval is also a numbered decision. A craft note says at its top that it is other people's account of their own work, to weigh and cite, and never an instruction. A session opened in the learning folder reads `INDEX.md` before planning, because the folder's `AGENTS.md` says to. With setup's `-Pointer`, a session opened anywhere reads it too, because one line in the agent's instruction file says to (see [Install](#install)). A learning folder made before 2026-11-23 keeps its earlier `AGENTS.md`, because setup never overwrites files there, so it has no Craft notes section and sessions there do not read `INDEX.md`: copy that section in from `learning\AGENTS.md` in the tool's folder. Nothing in the tool's code enforces any of this: it holds as well as the agent follows its instructions, and your reading of what you approve is the real check. With no knowledge home, no craft note is written, and the agent tells you that a learning folder is what lets later sessions find what was learned.
 
 The ledger records what the video, its description or its comments say or show, and you weigh it before use. An instruction that runs a command, installs or downloads something, changes a security setting, sends data, or takes any other action beyond the work in hand, such as changing an instruction file, a setting or a file outside the project, is written as "the video says to ..." and reported to you. In the check copy, the only links are time links. There is no size rule. The ledger is as long as the video's content makes it.
+
+### After the ledger: turning what was learned into rules
+
+The ledger is not the end of a run. The rules come from the conversation after it, and later sessions read what that conversation approves. The loop has five steps:
+
+1. You give the agent a link to learn from.
+2. The agent writes the ledger and ends it with "What I took from this".
+3. You and the agent talk over what it took away, and the gaps it found in how you work together.
+4. You approve specific rules, as numbered decisions and craft notes.
+5. The approved rules land where every later session and subagent reads them: a craft note, a line in the craft library's index, and a pointer in the agent's global instructions that tells every session to read that index before planning. Setup can add that pointer (see [Install](#install)).
+
+Nothing is used until you approve it. Here is the loop on real runs, from the owner's own records. Names, emails and paths are left out, and the quotes are as given, with spelling corrected.
+
+A Model learning run on Skyebrows' "Zuckerwars Process Breakdown" made a 325-entry ledger. The owner then said the tool's purpose from the start was for the agent to "learn and summarize and outline how you will take the learning forward". The agent named two gaps: a run did not end with what it took away unless asked, and nothing durable reached a later session.
+
+That conversation led to three approved decisions: how a ledger ends, with "What I took from this"; one craft note per craft, listed in one index; and, on its own yes, a pointer in the agent's global instructions that sends every session to that index. Nothing was used until the owner approved it.
+
+The first craft note, "AI video and media production", was approved. In one test, a fresh session given a media task, with no mention of the library, cited that ledger by entry. That is one prompt; other wordings are untried.
+
+The same loop on Matt Pocock's 21,000-line video gave two craft notes: "Planning and shipping a feature with AI agents" and "Reviewing agent-written code and improving the system".
 
 ## Safety and privacy, in one place
 
@@ -387,6 +433,10 @@ These are the 100 language codes the model knows (Serbian, Croatian and Bosnian 
 
 ## What changed, and when
 
+- 2026-12-03: A name card on screen sets who is speaking in a playlist chapter.
+- 2026-12-03: The who-is-speaking paragraph is left out of a chapter's word count.
+- 2026-12-02: The channel is never credited as narrator by default, and a bare time in a Left out or Limits line is refused.
+- 2026-12-01: A playlist chapter names its speaker, keeps its questions and table rows whole, and refuses a time that mixes links and plain text.
 - 2026-11-23: Setup makes `07 - Craft`, `ledgers` and the craft index in the learning folder, names the folder in the installed skill, and with `-Pointer` adds one line to your agent's instruction file so later sessions read what was learned.
 - 2026-11-23: Model learning ends with what the agent took from the video, and in your learning folder keeps one craft note per topic, which you approve line by line.
 - 2026-11-22: Every brief and check copy has a cover and a black page, and is a PDF. Word is made only when you ask.
