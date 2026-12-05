@@ -14,6 +14,7 @@ File: `01 - Videos\<posted date> - <channel> - <short title>.md`
 - Posted: <date and time>. <age today; inside the 8-month limit, or the Decision that waived it>
 - Video folder: <full path the tool printed>
 - Sources: <link to this video's source note>
+- Conversation: <link to this video's learning conversation note>
 
 Status: candidates only. Nothing here is an insight, a workflow or a skill change until the owner says so.
 
@@ -59,6 +60,44 @@ Status: candidates only. Nothing here is an insight, a workflow or a skill chang
 ## Questions for the owner
 
 1. <the question that matters most>
+
+<signature: agent, model version, session, clock time with offset>
+```
+
+## Learning conversation note
+
+File: `01 - Videos\Learning conversation - <posted date> - <channel> - <title>.md`, the channel and title cleaned and cut as the folder-name rule in section 3 of the watch-video skill's `MODEL-LEARNING.md` says; for a playlist, `Learning conversation - <playlist folder name>.md`. Added to when the conversation continues, never thinned. Every link, address or piece of markup from the video is a code span.
+
+```markdown
+# Learning conversation: <channel>, <title>
+
+- Video note: <link>. Ledger: <link, or none>. Posted: <date>.
+- Status: <in conversation, done, or not yet discussed (a run without the owner)>
+
+## What I took from this
+
+## What this means for how we work
+
+Each point is tied to its entry numbers or times. A part with nothing in it says so.
+
+### New to me
+<recorded in full, not as a summary>
+
+### Where people's testing beats my defaults
+<my default behaviour, what they found instead, the evidence the video shows>
+
+### What it changes for us
+<each proposal as a specific rule or instruction, what it would replace, set against what we already have>
+
+## The conversation
+
+- <each question and answer in substance, with the owner's key words verbatim in quotes>
+
+## Adopted and declined
+
+| Proposal | Ruling | Why | Decision or craft note |
+|---|---|---|---|
+| <proposal> | <adopted, declined, approval pending> | <one line> | <link, or none> |
 
 <signature: agent, model version, session, clock time with offset>
 ```

@@ -12,7 +12,7 @@ The note formats are in `TEMPLATES.md`. Read it before writing your first note o
 
 | Folder in your tree | Holds |
 |---|---|
-| `01 - Videos` | One note per video: outline and every candidate, with times. |
+| `01 - Videos` | One note per video: outline and every candidate, with times. Beside it, the video's learning conversation note. |
 | `02 - Insights` | One note per insight the owner kept. |
 | `03 - Workflows` | Workflow proposals built from insights. |
 | `04 - Skills` | Skills a teacher built, each with a ruling: add, change ours, or pass. |
@@ -29,10 +29,10 @@ The note formats are in `TEMPLATES.md`. Read it before writing your first note o
 4. **Write the video note** in `01 - Videos`: the outline with times, then every candidate. One or fifteen, as many as the video holds. Each candidate carries the claim in our own words, the problem it answers, the teacher's solution, how it worked for the teacher (shown working, or only stated), and the mistake behind the lesson where the teacher gives one.
 5. **Give your reading**, in its own section, marked as yours: what was new to us, what we already do, where it does not fit or needs care, and how strong the evidence is (was it shown, does the teacher sell something).
 6. **Capture the sources**: every book, link, repo and person, with the time it came up, in a source note. Add the recommended ones to `Reading list.md`.
-7. **Stop and talk.** Report to the owner in plain words, then ask the first of your questions. Candidates stay candidates until the owner rules on them in that conversation.
-8. **File what the owner kept**: insights to `02`, workflow ideas to `03` and skills to `04` as proposals, each linked back to its video note, and craft lessons into their note in `07` (Craft notes, below).
+7. **Stop and talk: the learning conversation.** Report to the owner in plain words, then open the learning conversation that section 7 of the watch-video skill's `MODEL-LEARNING.md` sets out (what this video means for how you and the owner work with AI, in its three parts), then ask the first of your questions. Candidates stay candidates until the owner rules on them in that conversation. Write it as you go into the conversation note beside the video note. In a run without the owner, write the three parts with every point marked "not yet discussed", and stop here: adopt nothing, and skip step 8.
+8. **File what the owner kept**: insights to `02`, workflow ideas to `03` and skills to `04` as proposals, each linked back to its video note, and craft lessons into their note in `07` (Craft notes, below). Link the conversation note both ways to the ledger, the video note, and each Decision or craft note it produced.
 
-The video is finished when the owner has ruled on its candidates and the session record names every file written.
+The video is finished when the owner has ruled on its candidates, the conversation note records each ruling, and the session record names every file written.
 
 ## Craft notes
 
