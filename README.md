@@ -19,6 +19,8 @@ An agent cannot play video. This tool turns one video link or one local video fi
 
 The tool runs on your own machine and sends no audio, frame or text to any service. Your agent then reads the folder the way it reads any of your files. A downloaded video file is deleted when the run ends.
 
+![Inside one run, in eight steps: the link is checked and fetched, the speech model hears the words, frames are sampled, each stretch is labelled, frames are thinned by kind, sheets are made, the index is written, and the folder is published and the video deleted](docs/pipeline.svg)
+
 | In this repository | What it is |
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
@@ -81,6 +83,8 @@ A run writes one folder for each video into the library. The library is `D:\Vide
 
 A link's folder is named for the day it was pulled, the channel, the title and the video's id in square brackets. A YouTube video keeps its eleven character id. Other sites give an id that starts with `x-` and has sixteen hex characters. A local file's folder is named for the day, the file's name and an eight character hash of the file. The characters `$`, the backtick, `'`, `%` and the curly quotation marks (U+2018 to U+201E) are dropped from titles and channel names in every folder name the tool makes (a playlist's included), as are those Windows does not allow, and the agent names a Model learning ledger's folder by the same rule. So no folder name either one makes carries a character that PowerShell or a POSIX shell run as a script expands, or reads as a quote, inside a quoted path; the folders above it (your library, your working folder) are named by you.
 
+![The folder one run makes, file by file, with the optional every-frame and stretch folders below](docs/run-folder.svg)
+
 Each folder holds these, file by file and folder by folder:
 
 - `00 README.md`: the run's report. It gives the title, the link, the posted date, the date pulled, the spoken language, the every-frame estimate and the known limits.
@@ -106,6 +110,8 @@ The tool prints its progress to the error stream. The last line of its output is
 ## How the tool chooses frames
 
 The tool does not keep every frame. It takes a frame at the sample rate and at each scene change, then decides which to keep.
+
+![The four kinds of stretch and what each keeps, the held-object rule, and the dropped-frame sheets](docs/frame-choosing.svg)
 
 **Sample rate.** The rate depends on the length. The tool samples one frame every 0.5 seconds up to 15 minutes, every second up to 30 minutes, every 2 seconds up to an hour, and every 5 seconds beyond that.
 
@@ -249,6 +255,8 @@ The same loop on Matt Pocock's 21,000-line video gave two craft notes: "Planning
 
 ## Safety and privacy, in one place
 
+![What the site gives, the checks every fetch passes, and what stays on your machine](docs/safety.svg)
+
 - **The tool runs on your machine.** Frames, sheets, transcripts and the speech model stay on it, and the tool sends no audio, frame or text to any service. The agent then reads the folder as it reads any of your files. The network is used to fetch the link you give (the video, its captions, its description, its tags and, on YouTube, its comments), to install packages during setup, and to download the speech model once.
 - **Certificates are always checked.** See [Certificates](#certificates).
 - **Connections made while a link is fetched go only to public https addresses.** A page cannot send the tool into your own network. A network that answers public names with private addresses is refused.
@@ -279,6 +287,44 @@ Why: an out-of-date certificate in a Windows certificate store can make a good s
 
 A company network with its own certificates needs `--system-certs`, which trusts the Windows store instead. The check stays on either way.
 
+## The learning folder
+
+The learning folder is the agent's knowledge home: where its notes on each video, your rulings and the approved craft notes are kept, so a later session can find them. Setup makes it when you pass `-LearningDir`. Without one, the tool still watches videos and the agent still reports, but what it learns stays in the conversation and the video folder, where later sessions do not look.
+
+![The learning folder setup makes, and how one video moves through it](docs/learning-folder.svg)
+
+This is what setup makes, shown for `-LearningDir "C:\AI Learning"` and `-Agent claude`. Codex gets a `Codex\` tree in place of `Claude\`, and `-Agent both` makes both.
+
+```text
+C:\AI Learning\
+  AGENTS.md          the learning workflow: how one video runs, where each note goes, the standing rules
+  CLAUDE.md          one line, @AGENTS.md, so Claude reads the same rules
+  TEMPLATES.md       the format of every note
+  Claude\            the agent's own tree; only that agent writes in it
+    01 - Videos\     one note per video, and beside it the video's learning conversation note
+    02 - Insights\   one note per insight you kept
+    03 - Workflows\  workflow proposals built from insights
+    04 - Skills\     skills a teacher built, each with a ruling: add, change ours, or pass
+    05 - Sources\    one source note per video, and Reading list.md
+    06 - Decisions\  your numbered approvals
+    07 - Craft\      one craft note per topic, and INDEX.md listing the approved ones (setup writes only its heading)
+    ledgers\         one folder per Model learning video, holding its ledger.md
+  Sessions\          one running record per working session, from either agent
+```
+
+Setup copies `AGENTS.md`, `CLAUDE.md` and `TEMPLATES.md` from the tool's `learning\` folder only when the folder has no file of that name, creates the folders that are missing, and writes `INDEX.md`, holding only the heading `# Craft index`, only when there is none. It never overwrites a file there, so running it again is safe. It also points the installed skill at the folder: the skill's knowledge home line names the folder and the agent's tree. A folder that already held its own `AGENTS.md` keeps it, and the workflow there is whatever that file says, not the tool's.
+
+Videos, frames and transcripts stay in the video library. Notes in the learning folder link to the video folder and quote only short lines, so the learning folder stays small enough to sync.
+
+How one video moves through it, when you open the agent in the learning folder and give it a link (the steps are in its `AGENTS.md`):
+
+1. The agent opens or adds to the day's record in `Sessions\`, runs the tool, and checks the posted date.
+2. It writes the video note in `01 - Videos` (the outline and every candidate lesson, with times, then its own reading, marked as its own) and the source note in `05 - Sources`.
+3. It stops and opens the learning conversation with you, written as it goes into the conversation note beside the video note.
+4. On your yes, what you kept is filed: insights in `02`, workflow and skill proposals in `03` and `04`, numbered decisions in `06`, craft lessons in their note in `07` with a line in `INDEX.md`. Nothing changes your agents' instructions or skills without a numbered decision.
+
+A learning folder is a suggestion, not a requirement. It helps because later sessions find what was learned, the approved rules stay in one place, and the conversations about each video are kept. Those notes hold your own words, so keep the folder private. Shape it to how you work: the layout that suits one person may not suit you. Obsidian is one option that helps. It reads a folder of notes as linked pages, with search and links between them, so a growing set of craft notes is easy to browse. It is never required, and any folder works.
+
 ## Install
 
 One machine, one agent, one brief. Paste the matching brief to the agent on that machine. Change the two folders to suit.
@@ -287,41 +333,54 @@ One machine, one agent, one brief. Paste the matching brief to the agent on that
 
 ```text
 Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and
-`setup.ps1` before running anything, and tell me what setup will change on this machine. Before you
-run setup, ask me two things: where should what you learn from videos be kept (offer
-`C:\AI Learning`), and may setup add one line to your instruction file (`CLAUDE.md` in your `.claude`
-folder) so that future sessions read what you learned. Then run this in PowerShell, with my folder
-after `-LearningDir`, and without `-Pointer` if I said no:
+`setup.ps1` before running anything, and tell me what setup will change on this machine. Then
+explain the learning folder to me in plain words from the README section "The learning folder":
+what it is for, the files and folders setup makes in it, and that setup never overwrites a file
+already there. Ask me two things: where it should be (offer `C:\AI Learning`, or none), and may
+setup add one line to your instruction file (`CLAUDE.md` in your `.claude` folder) so that future
+sessions read what you learned. If the folder I name already exists, show me what is in it and
+which of `AGENTS.md`, `CLAUDE.md` and `TEMPLATES.md` it already has, and wait for my go-ahead.
+Then run this in PowerShell, with my folder after `-LearningDir`, without `-Pointer` if I said no
+to the line, and without either if I said none:
 powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent claude -LearningDir "C:\AI Learning" -Pointer
 Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each
 take several minutes: run them in the background and wait for them to finish. If setup times out,
-run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file
-the pointer line went into, and the test totals (ran, failed, skipped). Change no file in the
-repository. If any step fails, stop and show me the exact error.
+run it again; that is safe. Then, if there is a learning folder, list it three levels deep and
+compare it with the layout in "The learning folder". Report: setup's last lines, whether it found
+an NVIDIA GPU, the learning folder's path with each file and folder of that layout marked present
+or missing, which file the pointer line went into (or that there was none), and the test totals
+(ran, failed, skipped). Change no file in the
+repository. If any step fails or anything in the layout is missing, stop and show me exactly what
+happened.
 ```
 
 ### Brief for Codex
 
 ```text
 Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and
-`setup.ps1` before running anything, and tell me what setup will change on this machine. Before you
-run setup, ask me two things: where should what you learn from videos be kept (offer
-`C:\AI Learning`), and may setup add one line to your instruction file (`AGENTS.md` in your `.codex`
-folder) so that future sessions read what you learned. Then run this in PowerShell, with my folder
-after `-LearningDir`, and without `-Pointer` if I said no:
+`setup.ps1` before running anything, and tell me what setup will change on this machine. Then
+explain the learning folder to me in plain words from the README section "The learning folder":
+what it is for, the files and folders setup makes in it, and that setup never overwrites a file
+already there. Ask me two things: where it should be (offer `C:\AI Learning`, or none), and may
+setup add one line to your instruction file (`AGENTS.md` in your `.codex` folder) so that future
+sessions read what you learned. If the folder I name already exists, show me what is in it and
+which of `AGENTS.md`, `CLAUDE.md` and `TEMPLATES.md` it already has, and wait for my go-ahead.
+Then run this in PowerShell, with my folder after `-LearningDir`, without `-Pointer` if I said no
+to the line, and without either if I said none:
 powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent codex -LearningDir "C:\AI Learning" -Pointer
 Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each
 take several minutes: run them in the background and wait for them to finish. If setup times out,
-run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file
-the pointer line went into, and the test totals (ran, failed, skipped). Change no file in the
-repository. If any step fails, stop and show me the exact error.
+run it again; that is safe. Then, if there is a learning folder, list it three levels deep and
+compare it with the layout in "The learning folder" (your tree is `Codex\`). Report: setup's last
+lines, whether it found an NVIDIA GPU, the learning folder's path with each file and folder of that
+layout marked present or missing, which file the pointer line went into (or that there was none),
+and the test totals (ran, failed, skipped). Change no file in the repository. If any step fails or anything in the layout is
+missing, stop and show me exactly what happened.
 ```
 
 Then restart the agent app so it loads the skill.
 
 What `-Pointer` writes: one line, between the marker comments `<!-- watch-video: knowledge home pointer, start -->` and `<!-- watch-video: knowledge home pointer, end -->`, at the end of the agent's instruction file (`CLAUDE.md` in the Claude folder, `AGENTS.md` in the Codex folder). It tells every later session to read the agent's craft index, `07 - Craft\INDEX.md` in its tree in the learning folder, before planning, and to plan with the approved lessons only. Setup keeps a copy of the file beside it first (`.bak-` and the date and time), changes nothing outside the markers, and keeps the file's encoding and line endings; running it again replaces only the text between the markers. A file it cannot change safely (not UTF-8, read-only, hidden, or with a marker missing, repeated, out of order or not on a line of its own) is left as it is, and setup prints the line for you to add by hand. Two markers shown on lines of their own inside a fenced example in that file are still taken as the block, so keep such an example out of it. To remove the pointer, delete the two markers and the line between them.
-
-A learning folder is a suggestion, not a requirement. It helps because later sessions find what was learned, the approved rules stay in one place, and the conversations about each video are kept. Those notes hold your own words, so keep the folder private. Shape it to how you work: the layout that suits one person may not suit you. Obsidian is one option that helps. It reads a folder of notes as linked pages, with search and links between them, so a growing set of craft notes is easy to browse. It is never required, and any folder works.
 
 ### Without git: Download ZIP
 
@@ -334,17 +393,24 @@ If the machine has no git, get the files through the browser:
 ```text
 The folder `C:\Tools\watch-video` already holds the watch-video repository. Read `README.md` and
 `setup.ps1` there before running anything, and tell me what setup will change on this machine.
-Before you run setup, ask me two things: where should what you learn from videos be kept (offer
-`C:\AI Learning`), and may setup add one line to your instruction file (`CLAUDE.md` in your
-`.claude` folder, or `AGENTS.md` in your `.codex` folder for Codex) so that future sessions read
-what you learned. Then run this in PowerShell, with my folder after `-LearningDir`, and without
-`-Pointer` if I said no:
+Then explain the learning folder to me in plain words from the README section "The learning
+folder": what it is for, the files and folders setup makes in it, and that setup never overwrites
+a file already there. Ask me two things: where it should be (offer `C:\AI Learning`, or none), and
+may setup add one line to your instruction file (`CLAUDE.md` in your `.claude` folder, or
+`AGENTS.md` in your `.codex` folder for Codex) so that future sessions read what you learned. If
+the folder I name already exists, show me what is in it and which of `AGENTS.md`, `CLAUDE.md` and
+`TEMPLATES.md` it already has, and wait for my go-ahead. Then run this in PowerShell, with my
+folder after `-LearningDir`, without `-Pointer` if I said no to the line, and without either if I
+said none:
 powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent claude -LearningDir "C:\AI Learning" -Pointer
 Then run the tests in PowerShell with the lines setup prints at the end. Setup and the tests each
 take several minutes: run them in the background and wait for them to finish. If setup times out,
-run it again; that is safe. Report: setup's last lines, whether it found an NVIDIA GPU, which file
-the pointer line went into, and the test totals (ran, failed, skipped). If any step fails, stop and
-show me the exact error.
+run it again; that is safe. Then, if there is a learning folder, list it three levels deep and
+compare it with the layout in "The learning folder" (the tree is `Codex\` for Codex). Report:
+setup's last lines, whether it found an NVIDIA GPU, the learning folder's path with each file and
+folder of that layout marked present or missing, which file the pointer line went into (or that
+there was none), and the test totals (ran, failed, skipped). If any step fails or anything in the layout is missing, stop and show me exactly
+what happened.
 ```
 
 A ZIP is a snapshot. To get a later fix, download it again, unzip over the same folder, and run setup again with the same options as the first time (see below).
@@ -357,7 +423,7 @@ A passing test run of the tool ends with `Ran 264 tests` and `OK (skipped=1)`: t
 
 **Just watch a video.** In any folder, tell the agent: "Watch this video: <link>". It runs the tool, reads the folder, and reports.
 
-**Study a video.** Open the agent in your learning folder (`C:\AI Learning` above) and give it a link. The instructions there (`AGENTS.md`) make it check how old the video is, write a note with every candidate lesson and its timestamp, say what is new and what does not fit, record the sources, and then stop and talk it through with you. Nothing changes in your agents' instructions without your approval, written down as a numbered decision. One rule to expect: a video posted more than 8 months ago is studied only when you waive the rule for it, because advice about AI tools goes stale quickly.
+**Study a video.** Open the agent in your learning folder (`C:\AI Learning` above; see [The learning folder](#the-learning-folder)) and give it a link. The instructions there (`AGENTS.md`) make it check how old the video is, write a note with every candidate lesson and its timestamp, say what is new and what does not fit, record the sources, and then stop and talk it through with you. Nothing changes in your agents' instructions without your approval, written down as a numbered decision. One rule to expect: a video posted more than 8 months ago is studied only when you waive the rule for it, because advice about AI tools goes stale quickly.
 
 **Look closer.** Say "Look at 4:10 to 6:00 at one frame a second." The agent states the cost first, then captures that stretch on your yes. Say "Look at every frame" for the whole video, and the agent gives you the estimate before it captures.
 

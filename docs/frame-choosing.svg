@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 700" width="920" height="700" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title id="t">How the tool chooses frames</title>
+  <desc id="d">The tool measures how much of each picture is plain and labels each run of frames with one of four kinds. People, a camera picture: keeps the first frame, each cut, an object held up, and a frame at least every 10 seconds. Content, a screen with no presenter: keeps every change and drops duplicates. Content with presenter, a screen with a moving corner picture: keeps changes elsewhere, with the corner left out of the comparison. Uncertain: keeps every frame. A held object, about a third of the picture different for 1.5 seconds or more, is kept with the sharpest frame of its run. Frames dropped from people and presenter stretches go on dropped-frame sheets, 20 tiles to a sheet; duplicates from plain content are only counted.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="920" height="700" rx="14" fill="#f6f7f9" stroke="#d0d5dd"/>
+  <text x="36" y="44" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">EACH STRETCH GETS ONE OF FOUR KINDS</text>
+  <text x="36" y="70" font-size="15" fill="#374151">The tool measures how much of each picture is plain: little means a camera, much means a screen.</text>
+  <rect x="36" y="88" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
+  <text x="56" y="124" font-size="19" font-weight="700" fill="#111827">People</text>
+  <text x="56" y="154" font-size="15" fill="#374151">A camera picture of people.</text>
+  <text x="56" y="176" font-size="15" fill="#374151">Keeps the first frame, each cut, an object held</text>
+  <text x="56" y="198" font-size="15" fill="#374151">up (see below), and a frame at least every</text>
+  <text x="56" y="220" font-size="15" fill="#374151">10 seconds. The rest is dropped.</text>
+  <rect x="468" y="88" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
+  <text x="488" y="124" font-size="19" font-weight="700" fill="#111827">Content</text>
+  <text x="488" y="154" font-size="15" fill="#374151">A screen with no presenter picture.</text>
+  <text x="488" y="176" font-size="15" fill="#374151">Keeps every change. Drops a frame that matches</text>
+  <text x="488" y="198" font-size="15" fill="#374151">the last one kept. A return to an older screen</text>
+  <text x="488" y="220" font-size="15" fill="#374151">is kept once four frames in a row match it.</text>
+  <rect x="36" y="248" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
+  <text x="56" y="284" font-size="19" font-weight="700" fill="#111827">Content with presenter</text>
+  <text x="56" y="314" font-size="15" fill="#374151">A screen with a moving corner picture.</text>
+  <text x="56" y="336" font-size="15" fill="#374151">Keeps changes anywhere but the corner, which</text>
+  <text x="56" y="358" font-size="15" fill="#374151">is left out of the comparison. The corner</text>
+  <text x="56" y="380" font-size="15" fill="#374151">appearing or going counts as a change.</text>
+  <rect x="468" y="248" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
+  <text x="488" y="284" font-size="19" font-weight="700" fill="#111827">Uncertain</text>
+  <text x="488" y="314" font-size="15" fill="#374151">A picture the tool cannot place as either.</text>
+  <text x="488" y="336" font-size="15" fill="#374151">Keeps every frame, because a dropped frame</text>
+  <text x="488" y="358" font-size="15" fill="#374151">cannot be brought back from the folder: a</text>
+  <text x="488" y="380" font-size="15" fill="#374151">linked video is deleted when the run ends.</text>
+  <text x="36" y="432" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">TWO RULES THAT KEEP THE THINNING HONEST</text>
+  <rect x="36" y="448" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
+  <text x="56" y="484" font-size="19" font-weight="700" fill="#111827">A held object (people only)</text>
+  <text x="56" y="514" font-size="15" fill="#374151">If about a third of the picture differs from</text>
+  <text x="56" y="536" font-size="15" fill="#374151">the last kept frame for 1.5 seconds or more,</text>
+  <text x="56" y="558" font-size="15" fill="#374151">the tool keeps that frame and the sharpest</text>
+  <text x="56" y="580" font-size="15" fill="#374151">one of the run. A book held up is caught.</text>
+  <rect x="468" y="448" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
+  <text x="488" y="484" font-size="19" font-weight="700" fill="#111827">Dropped-frame sheets</text>
+  <text x="488" y="514" font-size="15" fill="#374151">Frames dropped from people and presenter</text>
+  <text x="488" y="536" font-size="15" fill="#374151">stretches go on sheets in 06 dropped frames,</text>
+  <text x="488" y="558" font-size="15" fill="#374151">20 tiles to a sheet. Plain-content duplicates</text>
+  <text x="488" y="580" font-size="15" fill="#374151">have no sheet; they are only counted.</text>
+  <text x="460" y="630" font-size="14" fill="#4b5563" text-anchor="middle">The people and presenter rules were checked by eye on one real video at the 0.5 second rate.</text>
+  <text x="460" y="652" font-size="14" fill="#4b5563" text-anchor="middle">Other rates, and videos over 15 minutes, are not proven.</text>
+</svg>
