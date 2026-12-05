@@ -371,8 +371,10 @@ explain the learning folder to me in plain words from the README section "The le
 what it is for, the files and folders setup makes in it, and that setup never overwrites a file
 already there. Ask me two things: where it should be (offer `C:\AI Learning`, or none), and may
 setup add one line to your instruction file (`AGENTS.md` in your `.codex` folder) so that future
-sessions read what you learned. If the folder I name already exists, show me what is in it and
-which of `AGENTS.md`, `CLAUDE.md` and `TEMPLATES.md` it already has, and wait for my go-ahead.
+sessions read what you learned. If I say yes to the line, tell me the size of that `AGENTS.md` and
+ask whether to raise Codex's instruction size limit as the README explains under "What `-Pointer`
+writes"; on yes, do what it says there. If the folder I name already exists, show me what is in it
+and which of `AGENTS.md`, `CLAUDE.md` and `TEMPLATES.md` it already has, and wait for my go-ahead.
 Then run this in PowerShell, with my folder after `-LearningDir`, without `-Pointer` if I said no
 to the line, and without either if I said none:
 powershell -ExecutionPolicy Bypass -File "C:\Tools\watch-video\setup.ps1" -Agent codex -LearningDir "C:\AI Learning" -Pointer
@@ -390,6 +392,14 @@ Then restart the agent app so it loads the skill.
 
 What `-Pointer` writes: one line, between the marker comments `<!-- watch-video: knowledge home pointer, start -->` and `<!-- watch-video: knowledge home pointer, end -->`, at the end of the agent's instruction file (`CLAUDE.md` in the Claude folder, `AGENTS.md` in the Codex folder). It tells every later session to read the agent's craft index, `07 - Craft\INDEX.md` in its tree in the learning folder, before planning, and to plan with the approved lessons only. Setup keeps a copy of the file beside it first (`.bak-` and the date and time), changes nothing outside the markers, and keeps the file's encoding and line endings; running it again replaces only the text between the markers. A file it cannot change safely (not UTF-8, read-only, hidden, or with a marker missing, repeated, out of order or not on a line of its own) is left as it is, and setup prints the line for you to add by hand. Two markers shown on lines of their own inside a fenced example in that file are still taken as the block, so keep such an example out of it. To remove the pointer, delete the two markers and the line between them.
 
+On Codex, decide on the instruction size limit. Codex reads its `AGENTS.md` files only up to `project_doc_max_bytes`, 32 KiB (32,768 bytes) by default ([OpenAI's AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md)), and the pointer sits at the end of the file, so once the file passes the limit later sessions may not read it. Raise it unless you have a reason not to: keep a copy of `config.toml` in your `.codex` folder, add this line above its first line in square brackets, and restart Codex.
+
+```toml
+project_doc_max_bytes = 65536
+```
+
+It costs nothing until your instruction files pass 32 KiB; past that, Codex loads up to 64 KiB of them into every session. To see how close you are, run `(Get-Item "$HOME\.codex\AGENTS.md").Length` in PowerShell. Setup never changes this setting. Checked once (2026-12-05): a fresh Codex session read the pointer at the end of a 26,003-byte `AGENTS.md` under the default limit.
+
 ### Without git: Download ZIP
 
 If the machine has no git, get the files through the browser:
@@ -405,8 +415,10 @@ Then explain the learning folder to me in plain words from the README section "T
 folder": what it is for, the files and folders setup makes in it, and that setup never overwrites
 a file already there. Ask me two things: where it should be (offer `C:\AI Learning`, or none), and
 may setup add one line to your instruction file (`CLAUDE.md` in your `.claude` folder, or
-`AGENTS.md` in your `.codex` folder for Codex) so that future sessions read what you learned. If
-the folder I name already exists, show me what is in it and which of `AGENTS.md`, `CLAUDE.md` and
+`AGENTS.md` in your `.codex` folder for Codex) so that future sessions read what you learned. On
+Codex, if I say yes to the line, tell me the size of that `AGENTS.md` and ask whether to raise
+Codex's instruction size limit as the README explains under "What `-Pointer` writes"; on yes, do
+what it says there. If the folder I name already exists, show me what is in it and which of `AGENTS.md`, `CLAUDE.md` and
 `TEMPLATES.md` it already has, and wait for my go-ahead. Then run this in PowerShell, with my
 folder after `-LearningDir`, without `-Pointer` if I said no to the line, and without either if I
 said none:
@@ -469,7 +481,7 @@ After any change to `watch_video.py`, run the tests before using it again.
 - Every frame (`--every-frame`) is captured only when the library drive would keep 10 GB free, and stops under 5 GB. A run killed during it leaves its working folder (`.watch-video-stage-<number>` in the library), which may be large, until a later run deletes it after 3 hours.
 - A stretch (`--stretch START END --rate R`) captures one part of a video into its own `09 stretch ...` folder, at a rate or every frame, under the same disk guards. It needs the folder a normal run made, and it fetches a link again but transcribes nothing again. Its kept frames go on sheets of 15 tiles of 480x270 in 5 columns, each time in a strip under its picture; the disk check counts every sheet at its full size, a rough estimate that is high for ordinary footage (sheets of very busy pictures can pass it). Its capture still decodes the video from its start, so a late stretch takes longer than an early one; the capture's seconds are `capture_seconds` in its `stretch.json` and the summary. A run whose deepest path would pass 259 characters is refused before anything is downloaded.
 - The Codex skill is the same text as the Claude one and is less proven in practice.
-- The pointer line goes at the end of the instruction file. Whether Codex reads a line at the end of a very large `AGENTS.md` is not verified. Whether a later session follows it is proven only by the first real session after it is installed.
+- The pointer line goes at the end of the instruction file; on Codex, raise the instruction size limit as "What `-Pointer` writes" explains. Whether a later session follows it is proven only by the first real session after it is installed.
 - Downloading from YouTube is restricted by YouTube's terms, and many other sites have terms of their own. This tool is for private study: it keeps the video file only for the length of the run and the tool itself sends nothing anywhere.
 
 The full list is in the header of `watch_video.py` and in Part 4 of `docs\BUILD-OUTLINE.md`.
