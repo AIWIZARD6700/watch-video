@@ -3393,6 +3393,40 @@ def first_in_each_slot(whole, start, end, rate):
     return out
 
 
+def grey(path):
+    return float(np.asarray(Image.open(path).convert("L"), dtype=np.float64).mean())
+
+
+class SampleTimesTest(unittest.TestCase):
+    """Each candidate's time against the picture it holds, on a generated file whose every frame is a different flat
+    grey, so a picture names its source frame. ffmpeg's fps filter rounds to the nearest tick by default and hands over
+    the last frame of that window, about half an interval after the time the tool gave it."""
+
+    FPS = 5  # 60 frames, 3 grey levels apart, all inside the encoder's 16 to 235 range
+
+    @classmethod
+    def setUpClass(cls):
+        d = fresh("sample-times")
+        cls.video = lavfi_video(d / "grey.mp4",
+                                f"color=c=black:s=320x180:r={cls.FPS}:d=12,geq=lum='24+N*3':cb=128:cr=128")
+        every = d / "every"
+        every.mkdir()  # every source frame through the same scale and JPEG step, in order: the picture of each frame
+        wv.ffmpeg(["-i", str(cls.video), "-an", "-vf", wv.FRAME_SCALE, "-fps_mode", "passthrough", "-q:v", "2",
+                   str(every / "e_%06d.jpg")])
+        cls.greys = np.array([grey(f) for f in sorted(every.glob("e_*.jpg"))])
+
+    def test_every_candidate_is_labelled_with_the_time_its_picture_is_on_screen(self):
+        self.assertEqual(len(self.greys), 12 * self.FPS)
+        self.assertEqual(len(np.unique(self.greys)), len(self.greys), "every frame tells itself apart")
+        for interval in (0.5, 1.0, 2.0, 5.0):
+            with self.subTest(interval=interval):
+                cands = wv.candidate_frames(self.video, fresh(f"sample-times-{interval}"), interval)
+                self.assertEqual(len(cands), math.ceil(12 / interval) + 1, "every sample, plus the scene pass's frame 0")
+                for t, p in cands:
+                    shown = int(np.argmin(abs(self.greys - grey(p))))
+                    self.assertEqual(shown, math.floor(t * self.FPS), f"{p.parent.name}/{p.name}, labelled {t} s")
+
+
 class StretchTimesTest(unittest.TestCase):
     """The cut and the rate on generated files whose every frame differs: each stretch is compared, frame time and
     file bytes, with a whole-video capture of the same file."""

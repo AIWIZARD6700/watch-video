@@ -1189,7 +1189,9 @@ def candidate_frames(video, work, interval):
     scenes = work / "scenes"
     samples.mkdir()
     scenes.mkdir()
-    ffmpeg(["-i", str(video), "-an", "-vf", f"fps={1 / interval:.6f},{scale}", "-q:v", "2",
+    # round=up: sample i is the frame on screen at i * interval; the default (near) gives the last frame before
+    # i * interval + interval / 2, so every sample sat almost half an interval after its time
+    ffmpeg(["-i", str(video), "-an", "-vf", f"fps={1 / interval:.6f}:round=up,{scale}", "-q:v", "2",
             str(samples / "s_%06d.jpg")])
     cands = [(i * interval, p) for i, p in enumerate(sorted(samples.glob("s_*.jpg")))]
     pick = f"select=eq(n\\,0)+gt(scene\\,{SCENE_THRESHOLD})*gte(t-prev_selected_t\\,{SCENE_MIN_GAP})"
