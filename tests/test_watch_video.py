@@ -819,6 +819,22 @@ class PipelineTest(unittest.TestCase):
         got = self._transcribe_with([Seg()], Info)
         self.assertEqual(got[5][:wv.HEARD_SHOWN], [["en", 0.946], ["ru", 0.012], ["km", 0.008]])
 
+    def test_when_no_window_is_sure_the_language_the_transcript_is_in_comes_first(self):
+        """With no window over the threshold the model takes a vote (hr, sr, hr, sr gives hr) and its scores are the last
+        window's, where sr leads; the README names scores[0] as the transcript's language, so hr must come first."""
+        class Info:
+            language, language_probability = "hr", 0.431
+            all_language_probs = [("sr", 0.62), ("hr", 0.33), ("bs", 0.04)]
+
+        class Seg:
+            start, end, text, words = 0.0, 1.0, " zdravo ", []
+        got = self._transcribe_with([Seg()], Info)
+        self.assertEqual(got[1:3], ("hr", 0.431))
+        self.assertEqual(got[5], [["hr", 0.431], ["sr", 0.62], ["bs", 0.04]])
+        readme = self._readme(scores=got[5])
+        self.assertIn("uncertain between `hr` (0.431) and `sr` (0.620)", readme)
+        self.assertIn("written in its top choice, `hr`", readme)
+
     def _transcribe_with_filter(self, kept_default, kept_lowered):
         """transcribe with the voice filter patched to keep the given seconds at threshold 0.5 and at the lower one;
         returns (the result, the keyword arguments the model was called with)."""
@@ -862,9 +878,21 @@ class PipelineTest(unittest.TestCase):
     def test_the_voice_filter_is_unchanged_when_lowering_adds_little_or_there_is_no_voice(self):
         for k, low in ((10.0, 12.0), (0.0, 3.0), (0.0, 0.0)):
             got, calls = self._transcribe_with_filter(k, low)
-            self.assertEqual(calls[0], {"word_timestamps": True, "vad_filter": True}, (k, low))
+            self.assertEqual(calls[0], {"word_timestamps": True, "vad_filter": True,
+                                        "language_detection_segments": wv.LANGUAGE_WINDOWS,
+                                        "language_detection_threshold": wv.LANGUAGE_SURE}, (k, low))
             self.assertEqual(got[4], {"voice_filter": "default",
                                       "voice_filter_kept_seconds": {"default": k, "lowered": low}})
+
+    def test_an_unsure_first_window_sends_the_model_on_to_later_windows_for_the_language(self):
+        """B (PY8MOhlqC4U), an English interview: its first 30 s scored cy 0.519 against en 0.473 and the whole
+        transcript came out in Welsh; with these settings the next window decides, en 0.936. The model only looks past
+        the first window when that window scores under the threshold, so both settings must reach the call, whichever
+        voice filter is used."""
+        for k, low in ((16.2, 146.5), (10.0, 12.0)):
+            _, calls = self._transcribe_with_filter(k, low)
+            self.assertEqual((calls[0].get("language_detection_segments"), calls[0].get("language_detection_threshold")),
+                             (4, 0.8), (k, low))
 
     # the leading text (brief: uploader transcript first, part B)
     CUES = [(0.0, 5.0, "line one"), (5.0, 10.0, "line two"), (20.0, 25.0, "line three")]
@@ -935,7 +963,7 @@ class PipelineTest(unittest.TestCase):
                                         "ru (0.010), km (0.008)); the transcript is in this language")
         self.assertEqual(line([["hr", 0.55], ["sr", 0.40], ["bs", 0.04]]),
                          "- Spoken language: uncertain between `hr` (0.550) and `sr` (0.400), scored by the speech model "
-                         "from the first 30 seconds of speech; the transcript is written in its top choice, `hr`")
+                         "from up to the first 2 minutes of speech; the transcript is written in its top choice, `hr`")
         self.assertTrue(line([["en", 0.4], ["de", 0.1], ["nl", 0.1]]).startswith(
             "- Spoken language: uncertain between `en` (0.400) and `de` (0.100)"))
         self.assertEqual(line([]), "- Spoken language: none, no speech found")

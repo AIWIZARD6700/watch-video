@@ -128,7 +128,10 @@ Assumptions (named here so nobody has to dig):
   tool's own warning names the type only, but yt-dlp's own "ERROR:" line may still print the site's message to stderr,
   as it does for the page and the captions.
 - Local files: folder is "YYYY-MM-DD <file stem> [<8-char sha256>]"; channel in the JSON is null.
-- Whisper language is auto-detected (from the first 30 seconds of speech; the whole transcript is in that language)
+- Whisper language is auto-detected from the first 30 seconds of speech, or, when that window scores under
+  LANGUAGE_SURE, from the next window that reaches it, up to LANGUAGE_WINDOWS (2 minutes), and when none does, by the
+  model's vote across them, its scores then the last window's with the voted language put first; the whole
+  transcript is in that language
   and reported with faster-whisper's language_probability; both are null when no speech was found. The three
   top-scoring languages (all_language_probs) are kept as languages_heard, [] when no speech was found; the README
   calls the language "uncertain between" two when the top score is under HEARD_MIN or the second is half the top or
@@ -286,6 +289,10 @@ MODEL_NAME = "large-v3"
 LOW_VAD_THRESHOLD = 0.1  # the lower speech threshold, tried beside the model's own 0.5
 VAD_RATIO = 2  # lowered only when the lower threshold keeps more than this many times the seconds the default keeps
 HEARD_MIN = 0.5  # a top language score under this, or a second score of half the top or more, is "uncertain"
+# language detection (module notes): a first 30 s window scoring under LANGUAGE_SURE sends the model on to the next,
+# up to LANGUAGE_WINDOWS; 0.8 and 4 are a guess measured on one video only (PY8MOhlqC4U: cy 0.519, then en 0.936)
+LANGUAGE_WINDOWS = 4
+LANGUAGE_SURE = 0.8
 LANGUAGE_MATCH_FLOOR = 0.2  # a person's track leads when the model scores its language at least this; a guess
 HEARD_SHOWN = 3  # languages_heard: this many top-scoring languages, with their scores
 LOWERED_NOTE = ("transcribed with the voice filter lowered, because at its default it kept little of what the lower "
@@ -1141,7 +1148,9 @@ def transcribe(media):
     for device, ctype in (("cuda", "float16"), ("cpu", "int8")):
         try:
             model = WhisperModel(model_path, device=device, compute_type=ctype)
-            segs, info = model.transcribe(audio, word_timestamps=True, vad_filter=True, **filter_opts)
+            segs, info = model.transcribe(audio, word_timestamps=True, vad_filter=True,
+                                          language_detection_segments=LANGUAGE_WINDOWS,
+                                          language_detection_threshold=LANGUAGE_SURE, **filter_opts)
             out = []
             for s in segs:  # the generator does the real work, so failures surface here
                 text = one_line(s.text)  # one line: no break inside a segment can forge a line of transcript.txt
@@ -1154,6 +1163,10 @@ def transcribe(media):
                 return device, None, None, out, voice, []
             probs = getattr(info, "all_language_probs", None) or [(info.language, info.language_probability)]
             scores = [[code, round(p, 3)] for code, p in sorted(probs, key=lambda c: -c[1]) if lang_code(code)]
+            if scores and scores[0][0] != info.language:  # no window was sure: the model voted, but its scores are the
+                # last window's; the transcript's language goes first so the README never names another
+                scores = ([[info.language, round(info.language_probability, 3)]]
+                          + [s for s in scores if s[0] != info.language])
             return device, info.language, round(info.language_probability, 3), out, voice, scores
         except Exception as e:  # noqa: BLE001 - any GPU failure must fall through to CPU
             log(f"transcription on {device} failed: {type(e).__name__}: {e}")
@@ -1903,7 +1916,7 @@ def heard_line(scores):
     (top, p), rest = scores[0], scores[1:HEARD_SHOWN]
     if p < HEARD_MIN or (rest and rest[0][1] >= p / 2):
         between = f"`{top}` ({p:.3f}) and `{rest[0][0]}` ({rest[0][1]:.3f})" if rest else f"`{top}` ({p:.3f}) and others"
-        return (f"uncertain between {between}, scored by the speech model from the first 30 seconds of speech; the "
+        return (f"uncertain between {between}, scored by the speech model from up to the first 2 minutes of speech; the "
                 f"transcript is written in its top choice, `{top}`")
     nxt = f"; next {scored(rest)}" if rest else ""
     return f"`{top}`, detected by the speech model (score {p:.3f}{nxt}); the transcript is in this language"

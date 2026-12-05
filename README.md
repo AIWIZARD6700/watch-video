@@ -478,7 +478,7 @@ The full list is in the header of `watch_video.py` and in Part 4 of `docs\BUILD-
 
 The speech model (Whisper large-v3 through faster-whisper) runs on this machine; no audio, frame or text is sent to any service. It writes the transcript in the language spoken, and the tool itself translates nothing. The agent reading the video writes its notes and briefs in your language and marks them as its own translation.
 
-The language is named from the first 30 seconds of speech. The README of each video gives the top languages the model scored, with their scores, and says "uncertain between" two of them when the scores do not settle it. A language outside the list below is named as the nearest one the model knows, and a low score is the only sign of it. Accuracy differs by language and is weaker for the less widely recorded ones.
+The language is named from the first 30 seconds of speech, or, when that window does not score at least 0.8, from the next 30 second window that does, up to 2 minutes; when none does, from the language most of those windows put first. The README of each video gives the top languages the model scored, with their scores, and says "uncertain between" two of them when the scores do not settle it. A language outside the list below is named as the nearest one the model knows, and a low score is the only sign of it. Accuracy differs by language and is weaker for the less widely recorded ones.
 
 These are the 100 language codes the model knows (Serbian, Croatian and Bosnian are separate). The codes are read from the installed model; the names follow OpenAI's published Whisper language table.
 
