@@ -1,43 +1,131 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 500" width="920" height="500" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
-  <title id="t">What stays on your machine and what the network checks</title>
-  <desc id="d">A public site gives up the video, its captions, its description, its tags and, for YouTube, the first comments. Every connection made to fetch it is checked on the way in: https only, public addresses only, no logins or cookies, certificates always verified, caps of 6 hours, 4 gigabytes and 60 minutes, ffmpeg never handed a web address, and a refusal ends the run with one line and keeps nothing. Everything else stays on this machine: the audio, the speech model, the frames, the sheets, the transcript, the index and the notes. The tool sends no audio, frame or text to any service.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 1250" width="920" height="1250" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title id="t">The gate between your machine and the site</title>
+  <desc id="d">Everything happens inside a boundary labelled this machine, apart from the public site. Your link passes five checks in a row, each with its own exit to a refusal that ends the run with one line and keeps nothing. The link: https only, no username or password, port 443 only, a host name and not an IP address. Every connection: https, to a public address, redirects, segments and caption files included; a private address is refused even behind a public name, so a network that answers public names with private addresses is refused. Caps: 6 hours long, 4 GB, 60 minutes to fetch. No login and no DRM: no cookies or saved passwords, and not live or upcoming. Python downloads only: nothing is handed to ffmpeg or another program, so a stream yt-dlp can only fetch through ffmpeg is refused. The fetch requests are the only thing that crosses the boundary outward. The site sends back the video, its captions, description and comments, which land as the downloaded video in the temp folder. From there the audio goes to the speech model, large-v3, which makes the transcript, and the frames go into sheets; the transcript and the frames join in the index, and the agent writes its notes from it, all on this machine. The tool sends no audio, frame or text to any service, and the downloaded video is deleted when the run ends. Otherwise the network is used only to install packages in setup, and once, on first use, for the speech model.</desc>
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-      <path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#DFA63A"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#FF5C5C"/>
     </marker>
   </defs>
-  <rect x="0" y="0" width="920" height="500" rx="14" fill="#f6f7f9" stroke="#d0d5dd"/>
-  <text x="36" y="44" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">THE SITE YOU LINKED</text>
-  <text x="264" y="44" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">THE NETWORK CHECKS THE LINK</text>
-  <text x="682" y="44" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">STAYS ON THIS MACHINE</text>
-  <rect x="36" y="60" width="178" height="352" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="56" y="100" font-size="19" font-weight="700" fill="#111827">A public site</text>
-  <rect x="264" y="60" width="368" height="352" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="284" y="100" font-size="19" font-weight="700" fill="#111827">Every fetch is checked</text>
-  <rect x="682" y="60" width="202" height="352" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="702" y="100" font-size="19" font-weight="700" fill="#111827">Your machine</text>
-  <text x="56" y="136" font-size="15" fill="#374151">Gives up the video,</text>
-  <text x="56" y="161" font-size="15" fill="#374151">its captions, its</text>
-  <text x="56" y="186" font-size="15" fill="#374151">description and tags,</text>
-  <text x="56" y="211" font-size="15" fill="#374151">and on YouTube</text>
-  <text x="56" y="236" font-size="15" fill="#374151">the first comments.</text>
-  <text x="284" y="136" font-size="15" fill="#374151">https only: no login in the link,</text>
-  <text x="284" y="161" font-size="15" fill="#374151">no port but 443, no IP address</text>
-  <text x="284" y="192" font-size="15" fill="#374151">Every connection goes to a public</text>
-  <text x="284" y="217" font-size="15" fill="#374151">address, so a page cannot steer</text>
-  <text x="284" y="242" font-size="15" fill="#374151">the tool into your network</text>
-  <text x="284" y="273" font-size="15" fill="#374151">No cookies, logins or saved passwords</text>
-  <text x="284" y="298" font-size="15" fill="#374151">Certificates are always checked</text>
-  <text x="284" y="323" font-size="15" fill="#374151">At most 6 hours, 4 GB, 60 minutes</text>
-  <text x="284" y="348" font-size="15" fill="#374151">ffmpeg is never given a web address</text>
-  <text x="284" y="379" font-size="15" font-weight="700" fill="#111827">A refusal ends the run with one line.</text>
-  <text x="702" y="136" font-size="15" fill="#374151">Audio, and the speech</text>
-  <text x="702" y="161" font-size="15" fill="#374151">model (large-v3)</text>
-  <text x="702" y="186" font-size="15" fill="#374151">Frames and sheets</text>
-  <text x="702" y="211" font-size="15" fill="#374151">Transcript and index</text>
-  <text x="702" y="236" font-size="15" fill="#374151">Your notes</text>
-  <line x1="218" y1="236" x2="258" y2="236" stroke="#4b5563" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="636" y1="236" x2="676" y2="236" stroke="#4b5563" stroke-width="2" marker-end="url(#a)"/>
-  <text x="460" y="450" font-size="14" fill="#4b5563" text-anchor="middle">The tool sends no audio, frame or text to any service. A downloaded video file is deleted when the run ends.</text>
-  <text x="460" y="472" font-size="14" fill="#4b5563" text-anchor="middle">Otherwise the network is used only to install packages in setup, and once, on first use, for the speech model.</text>
+  <rect x="0" y="0" width="920" height="1250" rx="14" fill="#000000"/>
+  <rect x="260" y="40" width="636" height="1130" rx="8" fill="none" stroke="#bdbdbd" stroke-width="1" stroke-dasharray="6 4"/>
+
+  <g fill="none" stroke="#DFA63A" stroke-width="1.5">
+    <rect x="340" y="84" width="140" height="36" rx="18"/>
+    <rect x="290" y="150" width="240" height="100" rx="8"/>
+    <rect x="290" y="290" width="240" height="120" rx="8"/>
+    <rect x="290" y="450" width="240" height="80" rx="8"/>
+    <rect x="290" y="570" width="240" height="80" rx="8"/>
+    <rect x="290" y="690" width="240" height="80" rx="8"/>
+    <rect x="40" y="790" width="182" height="82" rx="8"/>
+    <rect x="290" y="930" width="130" height="60" rx="8"/>
+    <rect x="450" y="880" width="140" height="52" rx="8"/>
+    <rect x="620" y="880" width="130" height="52" rx="8"/>
+    <rect x="450" y="990" width="140" height="50" rx="8"/>
+    <rect x="450" y="1080" width="140" height="50" rx="8"/>
+    <rect x="780" y="880" width="100" height="160" rx="8"/>
+    <rect x="780" y="1080" width="100" height="60" rx="8"/>
+  </g>
+  <rect x="660" y="420" width="220" height="80" rx="14" fill="none" stroke="#FF5C5C" stroke-width="1.5"/>
+
+  <path d="M420 960 H435" fill="none" stroke="#DFA63A" stroke-width="2"/>
+  <g fill="none" stroke="#DFA63A" stroke-width="2" marker-end="url(#g)">
+    <path d="M410 120 V150"/>
+    <path d="M410 250 V290"/>
+    <path d="M410 410 V450"/>
+    <path d="M410 530 V570"/>
+    <path d="M410 650 V690"/>
+    <path d="M410 770 V820 H222"/>
+    <path d="M130 872 V960 H290"/>
+    <path d="M435 960 V906 H450"/>
+    <path d="M435 960 V1015 H450"/>
+    <path d="M590 906 H620"/>
+    <path d="M750 906 H780"/>
+    <path d="M590 1015 H780"/>
+    <path d="M520 1040 V1080"/>
+    <path d="M830 1040 V1080"/>
+  </g>
+  <g fill="none" stroke="#FF5C5C" stroke-width="2" stroke-dasharray="6 4">
+    <path d="M530 200 H640 V460"/>
+    <path d="M530 730 H640 V460"/>
+    <path d="M530 350 H640"/>
+    <path d="M530 490 H640"/>
+    <path d="M530 610 H640"/>
+    <path d="M640 460 H660" marker-end="url(#r)"/>
+  </g>
+  <g fill="#DFA63A">
+    <circle cx="640" cy="350" r="4"/>
+    <circle cx="640" cy="460" r="4"/>
+    <circle cx="640" cy="490" r="4"/>
+    <circle cx="640" cy="610" r="4"/>
+    <circle cx="435" cy="960" r="4"/>
+  </g>
+
+  <g font-size="15" fill="#bdbdbd">
+    <text x="276" y="64">this machine</text>
+    <text x="40" y="64">the internet</text>
+  </g>
+  <g font-size="17" font-weight="700" fill="#f2f2f2">
+    <text x="306" y="174">The link</text>
+    <text x="306" y="314">Every connection</text>
+    <text x="306" y="474">Caps</text>
+    <text x="306" y="594">No login, no DRM</text>
+    <text x="306" y="714">Python downloads only</text>
+    <text x="56" y="814">A public site</text>
+    <text x="355" y="954" text-anchor="middle">Downloaded</text>
+    <text x="520" y="902" text-anchor="middle">Speech model</text>
+    <text x="685" y="911" text-anchor="middle">Transcript</text>
+    <text x="520" y="1020" text-anchor="middle">Frames</text>
+    <text x="520" y="1110" text-anchor="middle">Sheets</text>
+    <text x="830" y="948" text-anchor="middle">Index</text>
+    <text x="830" y="1104" text-anchor="middle">Notes</text>
+  </g>
+  <g font-size="15" fill="#f2f2f2">
+    <text x="410" y="107" text-anchor="middle">Your link</text>
+    <text x="306" y="196">https only, no username</text>
+    <text x="306" y="216">or password, port 443,</text>
+    <text x="306" y="236">a host name, not an IP</text>
+    <text x="306" y="496">6 hours long, 4 GB,</text>
+    <text x="306" y="516">60 minutes to fetch</text>
+    <text x="306" y="616">no cookies or passwords;</text>
+    <text x="306" y="636">not live or upcoming</text>
+    <text x="306" y="736">never handed to ffmpeg</text>
+    <text x="306" y="756">or another program</text>
+    <text x="355" y="976" text-anchor="middle">video, in temp</text>
+  </g>
+  <g font-size="14" fill="#f2f2f2">
+    <text x="306" y="336">https, to a public address:</text>
+    <text x="306" y="354">redirects, segments, captions;</text>
+    <text x="306" y="372">a private address is refused,</text>
+    <text x="306" y="390">even behind a public name</text>
+    <text x="56" y="836">the page, the stream,</text>
+    <text x="56" y="856">captions, comments</text>
+    <text x="520" y="922" text-anchor="middle">large-v3</text>
+    <text x="830" y="970" text-anchor="middle">words and</text>
+    <text x="830" y="988" text-anchor="middle">frames in</text>
+    <text x="830" y="1006" text-anchor="middle">time order</text>
+    <text x="830" y="1124" text-anchor="middle">by the agent</text>
+  </g>
+  <text x="770" y="452" font-size="17" font-weight="700" fill="#FF5C5C" text-anchor="middle">Refused</text>
+  <text x="770" y="476" font-size="15" fill="#FF5C5C" text-anchor="middle">one line, nothing kept</text>
+  <g font-size="13" fill="#bdbdbd">
+    <text x="418" y="274">passes</text>
+    <text x="585" y="193" text-anchor="middle">fails a rule</text>
+    <text x="585" y="343" text-anchor="middle">private address</text>
+    <text x="585" y="483" text-anchor="middle">over a cap</text>
+    <text x="585" y="603" text-anchor="middle">login or DRM</text>
+    <text x="585" y="723" text-anchor="middle">needs ffmpeg</text>
+    <text x="274" y="840">fetch requests: the</text>
+    <text x="274" y="856">only thing sent out</text>
+    <text x="138" y="896">the video,</text>
+    <text x="138" y="912">captions,</text>
+    <text x="138" y="928">description,</text>
+    <text x="138" y="944">comments</text>
+  </g>
+  <g font-size="14" fill="#bdbdbd" text-anchor="middle">
+    <text x="460" y="1204">The tool sends no audio, frame or text to any service. The downloaded video is deleted when the run ends.</text>
+    <text x="460" y="1224">Otherwise the network is used only to install packages in setup, and once, on first use, for the speech model.</text>
+  </g>
 </svg>

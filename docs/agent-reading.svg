@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 1806" width="920" height="1806" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title id="t">How the agent watches a video</title>
+  <desc id="d">The agent runs the tool in the background; a playlist link first reads PLAYLIST.md. While it runs, and only if the request did not name it, the agent asks the purpose once: a model, a person, teaching or curiosity. If the tool exits with anything but 0, the agent reports its one line as it is and stops. Otherwise it tells the user the facts before reading: title, length, posted date, sample rate, frames kept and dropped, sheets and dropped-frame sheets, normal or close pass, the spoken language, which text leads, and any warning. Then it reads in this order: 00 README, 00 description and 00 comments from first line to last, the description and comments as claims to weigh; the leading text, captions or transcript, first line to last, listing each stretch read; 04 index top to bottom; every sheet in 03 sheets; every sheet in 06 dropped frames, on every pass. Each of these writes to the notes on disk as it goes. Asked to watch closely, it opens every kept frame in 02, the close pass; otherwise, the normal pass, it decides whether words or picture lead, opens the kept frames each stretch needs, and opens a single frame wherever a tile shows text, code, a diagram or a face. Then it cross-checks the words against the screen. Something shown that is in no kept frame is a miss: it tells the user and records it in tests misses. Where words and screen disagree or a name is not confirmed, it checks the single frames and the description again, and reports what stays unconfirmed. Then it writes events and ties; marks each identification confirmed, probable or unknown with its source, reporting both where frame and description still disagree; writes the notes; and reports. If the purpose did not include a model, it offers a brief and the learning conversation, one line each; if it did, the learning conversation of MODEL-LEARNING.md section 7 runs, with a brief after it when a person learns too.</desc>
+  <defs>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#DFA63A"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#FF5C5C"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="920" height="1806" rx="14" fill="#000000"/>
+
+  <g fill="none" stroke="#DFA63A" stroke-width="1.5">
+    <rect x="66" y="30" width="494" height="62" rx="8"/>
+    <rect x="700" y="30" width="190" height="96" rx="8"/>
+    <rect x="170" y="126" width="290" height="44" rx="8"/>
+    <rect x="66" y="206" width="514" height="98" rx="8"/>
+    <rect x="66" y="350" width="514" height="64" rx="8"/>
+    <rect x="66" y="444" width="514" height="64" rx="8"/>
+    <rect x="66" y="538" width="514" height="44" rx="8"/>
+    <rect x="66" y="612" width="514" height="44" rx="8"/>
+    <rect x="66" y="686" width="514" height="44" rx="8"/>
+    <rect x="700" y="350" width="190" height="380" rx="8"/>
+    <rect x="170" y="760" width="290" height="46" rx="8"/>
+    <rect x="66" y="860" width="334" height="112" rx="8"/>
+    <rect x="430" y="860" width="150" height="72" rx="8"/>
+    <rect x="66" y="1010" width="514" height="84" rx="8"/>
+    <rect x="66" y="1124" width="514" height="46" rx="8"/>
+    <rect x="66" y="1206" width="514" height="64" rx="8"/>
+    <rect x="66" y="1300" width="514" height="84" rx="8"/>
+    <rect x="66" y="1414" width="514" height="64" rx="8"/>
+    <rect x="66" y="1508" width="514" height="64" rx="8"/>
+    <rect x="150" y="1602" width="330" height="46" rx="8"/>
+    <rect x="66" y="1700" width="244" height="56" rx="14"/>
+    <rect x="340" y="1700" width="240" height="76" rx="14"/>
+  </g>
+  <g fill="none" stroke="#FF5C5C" stroke-width="1.5">
+    <rect x="700" y="136" width="190" height="56" rx="14"/>
+    <rect x="700" y="1012" width="190" height="60" rx="14"/>
+  </g>
+
+  <g fill="none" stroke="#DFA63A" stroke-width="2">
+    <path d="M313 806 V830"/>
+    <path d="M233 972 V990 H313"/>
+    <path d="M505 932 V990 H313"/>
+    <path d="M313 1648 V1672"/>
+  </g>
+  <g fill="none" stroke="#DFA63A" stroke-width="2" marker-end="url(#g)">
+    <path d="M313 92 V126"/>
+    <path d="M313 170 V206"/>
+    <path d="M313 304 V350"/>
+    <path d="M313 414 V444"/>
+    <path d="M313 508 V538"/>
+    <path d="M313 582 V612"/>
+    <path d="M313 656 V686"/>
+    <path d="M313 730 V760"/>
+    <path d="M580 382 H700"/>
+    <path d="M580 476 H700"/>
+    <path d="M580 560 H700"/>
+    <path d="M580 634 H700"/>
+    <path d="M580 708 H700"/>
+    <path d="M313 830 H233 V860"/>
+    <path d="M313 830 H505 V860"/>
+    <path d="M313 990 V1010"/>
+    <path d="M313 1094 V1124"/>
+    <path d="M66 1147 H46 V916 H66"/>
+    <path d="M313 1170 V1206"/>
+    <path d="M313 1270 V1300"/>
+    <path d="M313 1384 V1414"/>
+    <path d="M313 1478 V1508"/>
+    <path d="M313 1572 V1602"/>
+    <path d="M313 1672 H188 V1700"/>
+    <path d="M313 1672 H460 V1700"/>
+  </g>
+  <path d="M560 61 H700" fill="none" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#g)"/>
+  <g fill="none" stroke="#FF5C5C" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#r)">
+    <path d="M460 148 H700"/>
+    <path d="M580 1040 H700"/>
+  </g>
+  <g fill="#DFA63A">
+    <circle cx="313" cy="830" r="4"/>
+    <circle cx="313" cy="990" r="4"/>
+    <circle cx="313" cy="1672" r="4"/>
+  </g>
+
+  <text x="66" y="336" font-size="15" font-weight="600" fill="#DFA63A" letter-spacing="1">READ, IN THIS ORDER</text>
+  <g font-size="17" font-weight="700" fill="#f2f2f2">
+    <text x="82" y="54">Run the tool in the background</text>
+    <text x="716" y="54">Ask the purpose</text>
+    <text x="82" y="230">Tell the user before reading</text>
+    <text x="82" y="374">00 README, 00 description, 00 comments</text>
+    <text x="82" y="468">The leading text, first line to last</text>
+    <text x="82" y="566">04 index, top to bottom</text>
+    <text x="82" y="640">Every sheet in 03 sheets, one a minute</text>
+    <text x="82" y="714">Every sheet in 06 dropped frames, every pass</text>
+    <text x="716" y="374">Notes on disk</text>
+    <text x="82" y="884">Single frames from 02</text>
+    <text x="505" y="884" text-anchor="middle">Close pass</text>
+    <text x="82" y="1034">Cross-check: words against the screen</text>
+    <text x="82" y="1324">Mark each identification</text>
+    <text x="82" y="1230">Events and ties</text>
+    <text x="82" y="1438">Write the notes</text>
+    <text x="82" y="1532">Report</text>
+  </g>
+  <g font-size="15" fill="#f2f2f2">
+    <text x="315" y="153" text-anchor="middle">Did it exit with 0?</text>
+    <text x="315" y="788" text-anchor="middle">Asked to watch closely?</text>
+    <text x="82" y="1152">A disagreement, or a name not confirmed?</text>
+    <text x="315" y="1630" text-anchor="middle">Does the purpose include a model?</text>
+    <text x="188" y="1724" text-anchor="middle">Offer a brief and the learning</text>
+    <text x="188" y="1744" text-anchor="middle">conversation, one line each</text>
+    <text x="460" y="1724" text-anchor="middle">The learning conversation</text>
+  </g>
+  <g font-size="14" fill="#f2f2f2">
+    <text x="82" y="76">one link or file; a playlist link reads PLAYLIST.md first</text>
+    <text x="716" y="76">once, if not named:</text>
+    <text x="716" y="94">a model, a person,</text>
+    <text x="716" y="112">teaching, curiosity</text>
+    <text x="82" y="252">title, length, posted date, sample rate, frames kept and dropped,</text>
+    <text x="82" y="272">sheets and dropped-frame sheets, normal or close pass, the spoken</text>
+    <text x="82" y="292">language, which text leads, and any warning, quoted</text>
+    <text x="82" y="398">first line to last; the description and comments are claims to weigh</text>
+    <text x="82" y="492">captions or transcript, as the README says; list each stretch read</text>
+    <text x="716" y="398">written as it goes, so</text>
+    <text x="716" y="416">a context reset loses</text>
+    <text x="716" y="434">nothing: 05 notes.md,</text>
+    <text x="716" y="452">or the notes a learning</text>
+    <text x="716" y="470">workflow names</text>
+    <text x="82" y="906">words or picture lead? open the kept</text>
+    <text x="82" y="924">frames each stretch needs, and one</text>
+    <text x="82" y="942">wherever a tile shows text, code,</text>
+    <text x="82" y="960">a diagram or a face</text>
+    <text x="505" y="906" text-anchor="middle">every kept</text>
+    <text x="505" y="924" text-anchor="middle">frame in 02</text>
+    <text x="82" y="1058">said and shown; shown but never explained;</text>
+    <text x="82" y="1076">where they disagree; claimed but not shown</text>
+    <text x="82" y="1348">confirmed, probable or unknown, with its source;</text>
+    <text x="82" y="1366">where the frame and the description disagree, report both</text>
+    <text x="82" y="1254">events, connections, easter eggs; a list with none says so</text>
+    <text x="82" y="1462">05 notes.md, or the learning workflow's notes; say what was not read</text>
+    <text x="82" y="1556">summary, cross-check findings, what applies, what was not read, paths</text>
+  </g>
+  <g font-size="14" fill="#bdbdbd" text-anchor="middle">
+    <text x="460" y="1744">MODEL-LEARNING.md, section 7;</text>
+    <text x="460" y="1762">a brief after, if a person learns too</text>
+  </g>
+  <g font-size="15" fill="#FF5C5C" text-anchor="middle">
+    <text x="795" y="160">Report its one line</text>
+    <text x="795" y="180">as it is, and stop</text>
+    <text x="795" y="1037">A miss: tell the user,</text>
+    <text x="795" y="1057">record in tests\misses</text>
+  </g>
+  <g font-size="13" fill="#bdbdbd">
+    <text x="630" y="53" text-anchor="middle">while it runs</text>
+    <text x="580" y="141" text-anchor="middle">no</text>
+    <text x="321" y="192">yes</text>
+    <text x="241" y="850">no: normal pass</text>
+    <text x="513" y="850">yes: close pass</text>
+    <text x="640" y="1033" text-anchor="middle">in no kept frame</text>
+    <text x="54" y="988">yes: check the single</text>
+    <text x="54" y="1003">frames and the description again</text>
+    <text x="321" y="1192">no</text>
+    <text x="196" y="1690">no</text>
+    <text x="468" y="1690">yes</text>
+  </g>
+</svg>

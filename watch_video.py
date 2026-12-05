@@ -168,11 +168,13 @@ Assumptions (named here so nobody has to dig):
   drop frames are "thinned": their dropped frames go on sheets of at most DROPPED_PER_SHEET tiles in 06 dropped
   frames and the index label carries the counts and the sheet links. Proven on one real video (3MP8D-mdheA, 0.5 s
   sampling: 11 stretches matched by eye, no content state of the ground truth lost, the held book kept, also when it
-  is held still). NOT proven: the 1, 2 and 5 s sampling rates (videos over 15 minutes), where the activity share of
+  is held still). Since run and read by eye, without that state-by-state check: three videos over an hour at 5 s
+  and a 44:46 two-person conversation at 2 s, six two-person interviews and four playlists. NOT proven: the 1, 2 and 5 s sampling rates (videos over 15 minutes), where the activity share of
   the presenter region and the per-pair cut share are unmeasured; a held object shown for less than interval +
   ceil(HELD_SECONDS / interval) x interval can be missed (2.0, 3, 4 and 10 s at 0.5, 1, 2 and 5 s sampling);
   PRESENTER_MIN_PAIRS is a count, so at 5 s sampling a screen stretch needs 50 s for a region (shorter ones keep
-  more, not fewer); canvas being drawn on and two-person footage, built from their signature only. Known limits,
+  more, not fewer); canvas being drawn on and two-person footage, built from their signature only (two-person footage since read by
+  eye, see above). Known limits,
   no rule built for them yet: paper or a whiteboard filmed by a camera, a caption or text overlay over a camera
   picture, a still photo or B-roll slide with text, and a held object covering less than about a third of the
   picture all read as people and are thinned like a talking head (only the dropped-frame sheets show them); a

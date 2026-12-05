@@ -1,72 +1,84 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 1114" width="920" height="1114" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 858" width="920" height="858" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
   <title id="t">The learning folder setup makes</title>
-  <desc id="d">Setup with the learning folder option makes a folder holding three files, AGENTS.md, CLAUDE.md and TEMPLATES.md, each copied only when absent. For each agent it makes a tree, Claude or Codex, with seven numbered folders and a ledgers folder: videos, insights, workflows, skills, sources, decisions and craft notes. A Sessions folder holds the running records. One video runs in order: the video note goes in videos, its sources in sources, and the learning conversation note beside the video note. On your yes only, insights, proposals, numbered decisions and craft lessons are filed. The optional pointer option adds one line to the agent's instruction file, telling every session to read the craft index in the agent's tree before planning.</desc>
+  <desc id="d">Setup with the learning folder option makes a folder. A trunk wire runs down from its name with a branch to each item. Three files, AGENTS.md, CLAUDE.md and TEMPLATES.md, are copied only when absent; setup never overwrites a file there. A branch leads to the agent's own tree, Claude or Codex, which has a second trunk with eight folders: videos, insights, workflows, skills, sources, decisions, craft notes and ledgers. A last branch leads to a Sessions folder for the running records. Below, with the optional pointer option, a dashed wire leads from the agent's own instruction file, where one line is added between two marker comments after a backup is kept beside it, to the craft index in the agent's tree, which every session reads before planning.</desc>
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-      <path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#DFA63A"/>
     </marker>
   </defs>
-  <rect x="0" y="0" width="920" height="1114" rx="14" fill="#f6f7f9" stroke="#d0d5dd"/>
-  <text x="36" y="44" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">SETUP WITH -LEARNINGDIR MAKES THIS</text>
-  <rect x="36" y="60" width="848" height="452" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="56" y="96" font-size="19" font-weight="700" fill="#111827">Your learning folder\</text>
-  <text x="56" y="130" font-size="15" font-weight="700" fill="#111827">AGENTS.md</text>
-  <text x="340" y="130" font-size="15" fill="#374151">How the agent studies one video, step by step</text>
-  <text x="56" y="158" font-size="15" font-weight="700" fill="#111827">CLAUDE.md</text>
-  <text x="340" y="158" font-size="15" fill="#374151">One line, @AGENTS.md, so Claude reads the same file</text>
-  <text x="56" y="186" font-size="15" font-weight="700" fill="#111827">TEMPLATES.md</text>
-  <text x="340" y="186" font-size="15" fill="#374151">The format of each kind of note</text>
-  <text x="56" y="214" font-size="15" font-weight="700" fill="#111827">Claude\  or  Codex\</text>
-  <text x="340" y="214" font-size="15" fill="#374151">The agent's own tree. Only that agent writes in it.</text>
-  <text x="84" y="242" font-size="15" font-weight="700" fill="#111827">01 - Videos</text>
-  <text x="340" y="242" font-size="15" fill="#374151">One note per video, and beside it the learning conversation note</text>
-  <text x="84" y="270" font-size="15" font-weight="700" fill="#111827">02 - Insights</text>
-  <text x="340" y="270" font-size="15" fill="#374151">One note per insight you kept</text>
-  <text x="84" y="298" font-size="15" font-weight="700" fill="#111827">03 - Workflows</text>
-  <text x="340" y="298" font-size="15" fill="#374151">Workflow proposals built from insights</text>
-  <text x="84" y="326" font-size="15" font-weight="700" fill="#111827">04 - Skills</text>
-  <text x="340" y="326" font-size="15" fill="#374151">Skills a teacher built, each with a ruling: add, change ours, or pass</text>
-  <text x="84" y="354" font-size="15" font-weight="700" fill="#111827">05 - Sources</text>
-  <text x="340" y="354" font-size="15" fill="#374151">One source note per video, and Reading list.md</text>
-  <text x="84" y="382" font-size="15" font-weight="700" fill="#111827">06 - Decisions</text>
-  <text x="340" y="382" font-size="15" fill="#374151">Numbered approvals from you</text>
-  <text x="84" y="410" font-size="15" font-weight="700" fill="#111827">07 - Craft</text>
-  <text x="340" y="410" font-size="15" fill="#374151">One craft note per topic, and INDEX.md with a line for each approved one</text>
-  <text x="84" y="438" font-size="15" font-weight="700" fill="#111827">ledgers</text>
-  <text x="340" y="438" font-size="15" fill="#374151">One folder per Model learning video, holding its ledger.md</text>
-  <text x="56" y="466" font-size="15" font-weight="700" fill="#111827">Sessions\</text>
-  <text x="340" y="466" font-size="15" fill="#374151">One running record per working session, signed by the agent</text>
-  <text x="56" y="498" font-size="14" fill="#4b5563">The three files are copied from the tool's learning folder only when absent. Setup never overwrites a file here.</text>
-  <text x="36" y="556" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">ONE VIDEO, IN ORDER</text>
-  <rect x="36" y="572" width="848" height="280" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="56" y="608" font-size="15" fill="#374151">Write the video note: outline, every candidate, times</text>
-  <text x="864" y="608" font-size="15" font-weight="700" fill="#111827" text-anchor="end">01 - Videos</text>
-  <text x="56" y="636" font-size="15" fill="#374151">Record every book, link and person it names</text>
-  <text x="864" y="636" font-size="15" font-weight="700" fill="#111827" text-anchor="end">05 - Sources</text>
-  <text x="56" y="664" font-size="15" fill="#374151">Talk it through with you; keep the conversation note</text>
-  <text x="864" y="664" font-size="15" font-weight="700" fill="#111827" text-anchor="end">01 - Videos</text>
-  <text x="56" y="692" font-size="15" font-weight="700" fill="#111827">Then, on your yes only:</text>
-  <text x="84" y="720" font-size="15" fill="#374151">insights you kept</text>
-  <text x="864" y="720" font-size="15" font-weight="700" fill="#111827" text-anchor="end">02 - Insights</text>
-  <text x="84" y="748" font-size="15" fill="#374151">workflow and skill ideas, as proposals</text>
-  <text x="864" y="748" font-size="15" font-weight="700" fill="#111827" text-anchor="end">03 - Workflows, 04 - Skills</text>
-  <text x="84" y="776" font-size="15" fill="#374151">each approval, as a numbered decision</text>
-  <text x="864" y="776" font-size="15" font-weight="700" fill="#111827" text-anchor="end">06 - Decisions</text>
-  <text x="84" y="804" font-size="15" fill="#374151">craft lessons, and the index line</text>
-  <text x="864" y="804" font-size="15" font-weight="700" fill="#111827" text-anchor="end">07 - Craft</text>
-  <text x="56" y="832" font-size="15" fill="#374151">A checkpoint after every step</text>
-  <text x="864" y="832" font-size="15" font-weight="700" fill="#111827" text-anchor="end">Sessions\</text>
-  <text x="36" y="896" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">OPTIONAL: SETUP WITH -POINTER ADDS ONE LINE</text>
-  <rect x="36" y="912" width="400" height="150" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="56" y="946" font-size="19" font-weight="700" fill="#111827">The agent's own instruction file</text>
-  <text x="56" y="974" font-size="15" fill="#374151">CLAUDE.md in .claude, or AGENTS.md in .codex.</text>
-  <text x="56" y="996" font-size="15" fill="#374151">One line between two marker comments:</text>
-  <text x="56" y="1018" font-size="15" fill="#374151">read the craft index before planning.</text>
-  <text x="56" y="1040" font-size="15" fill="#374151">A backup is kept beside it first.</text>
-  <line x1="442" y1="987" x2="482" y2="987" stroke="#4b5563" stroke-width="2" marker-end="url(#a)"/>
-  <rect x="488" y="912" width="396" height="150" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="508" y="946" font-size="19" font-weight="700" fill="#111827">&lt;tree&gt;\07 - Craft\INDEX.md</text>
-  <text x="508" y="974" font-size="15" fill="#374151">Every session, opened anywhere, reads it</text>
-  <text x="508" y="996" font-size="15" fill="#374151">before planning and plans only with</text>
-  <text x="508" y="1018" font-size="15" fill="#374151">the approved lessons.</text>
+  <rect x="0" y="0" width="920" height="858" rx="14" fill="#000000"/>
+  <text x="36" y="44" font-size="15" font-weight="600" fill="#DFA63A" letter-spacing="1">SETUP WITH -LEARNINGDIR MAKES THIS</text>
+  <text x="36" y="80" font-size="19" font-weight="700" fill="#f2f2f2">Your learning folder\</text>
+  <line x1="52" y1="96" x2="52" y2="497" stroke="#DFA63A" stroke-width="2"/>
+  <circle cx="52" cy="117" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="117" x2="91" y2="117" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="122" font-size="15" font-weight="700" fill="#f2f2f2">AGENTS.md</text>
+  <text x="300" y="122" font-size="14" fill="#f2f2f2">How the agent studies one video, step by step</text>
+  <circle cx="52" cy="149" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="149" x2="91" y2="149" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="154" font-size="15" font-weight="700" fill="#f2f2f2">CLAUDE.md</text>
+  <text x="300" y="154" font-size="14" fill="#f2f2f2">One line, @AGENTS.md, so Claude reads the same file</text>
+  <circle cx="52" cy="181" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="181" x2="91" y2="181" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="186" font-size="15" font-weight="700" fill="#f2f2f2">TEMPLATES.md</text>
+  <text x="300" y="186" font-size="14" fill="#f2f2f2">The format of each kind of note</text>
+  <circle cx="52" cy="213" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="213" x2="91" y2="213" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="218" font-size="15" font-weight="700" fill="#f2f2f2">Claude\ or Codex\</text>
+  <text x="300" y="218" font-size="14" fill="#f2f2f2">The agent's own tree. Only that agent writes in it.</text>
+  <line x1="116" y1="226" x2="116" y2="459" stroke="#DFA63A" stroke-width="2"/>
+  <circle cx="116" cy="249" r="4" fill="#DFA63A"/>
+  <line x1="116" y1="249" x2="150" y2="249" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="160" y="254" font-size="15" font-weight="700" fill="#f2f2f2">01 - Videos</text>
+  <text x="300" y="254" font-size="14" fill="#f2f2f2">One note per video, and beside it the learning conversation note</text>
+  <circle cx="116" cy="279" r="4" fill="#DFA63A"/>
+  <line x1="116" y1="279" x2="150" y2="279" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="160" y="284" font-size="15" font-weight="700" fill="#f2f2f2">02 - Insights</text>
+  <text x="300" y="284" font-size="14" fill="#f2f2f2">One note per insight you kept</text>
+  <circle cx="116" cy="309" r="4" fill="#DFA63A"/>
+  <line x1="116" y1="309" x2="150" y2="309" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="160" y="314" font-size="15" font-weight="700" fill="#f2f2f2">03 - Workflows</text>
+  <text x="300" y="314" font-size="14" fill="#f2f2f2">Workflow proposals built from insights</text>
+  <circle cx="116" cy="339" r="4" fill="#DFA63A"/>
+  <line x1="116" y1="339" x2="150" y2="339" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="160" y="344" font-size="15" font-weight="700" fill="#f2f2f2">04 - Skills</text>
+  <text x="300" y="344" font-size="14" fill="#f2f2f2">Skills a teacher built, each with a ruling: add, change ours, or pass</text>
+  <circle cx="116" cy="369" r="4" fill="#DFA63A"/>
+  <line x1="116" y1="369" x2="150" y2="369" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="160" y="374" font-size="15" font-weight="700" fill="#f2f2f2">05 - Sources</text>
+  <text x="300" y="374" font-size="14" fill="#f2f2f2">One source note per video, and Reading list.md</text>
+  <circle cx="116" cy="399" r="4" fill="#DFA63A"/>
+  <line x1="116" y1="399" x2="150" y2="399" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="160" y="404" font-size="15" font-weight="700" fill="#f2f2f2">06 - Decisions</text>
+  <text x="300" y="404" font-size="14" fill="#f2f2f2">Numbered approvals from you</text>
+  <circle cx="116" cy="429" r="4" fill="#DFA63A"/>
+  <line x1="116" y1="429" x2="150" y2="429" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="160" y="434" font-size="15" font-weight="700" fill="#f2f2f2">07 - Craft</text>
+  <text x="300" y="434" font-size="14" fill="#f2f2f2">One craft note per topic, and INDEX.md with a line for each approved one</text>
+  <circle cx="116" cy="459" r="4" fill="#DFA63A"/>
+  <line x1="116" y1="459" x2="150" y2="459" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="160" y="464" font-size="15" font-weight="700" fill="#f2f2f2">ledgers</text>
+  <text x="300" y="464" font-size="14" fill="#f2f2f2">One folder per Model learning video, holding its ledger.md</text>
+  <circle cx="52" cy="497" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="497" x2="91" y2="497" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="502" font-size="15" font-weight="700" fill="#f2f2f2">Sessions\</text>
+  <text x="300" y="502" font-size="14" fill="#f2f2f2">One running record per working session, signed by the agent</text>
+  <text x="36" y="542" font-size="14" fill="#bdbdbd">The three files are copied from the tool's learning folder only when absent. Setup never overwrites a file here.</text>
+  <text x="36" y="606" font-size="15" font-weight="600" fill="#DFA63A" letter-spacing="1">OPTIONAL: SETUP WITH -POINTER ADDS ONE LINE</text>
+  <rect x="36" y="624" width="360" height="118" rx="8" fill="none" stroke="#DFA63A" stroke-width="1.5"/>
+  <text x="56" y="658" font-size="18" font-weight="700" fill="#f2f2f2">The agent's own instruction file</text>
+  <text x="56" y="686" font-size="14" fill="#f2f2f2">CLAUDE.md in .claude, or AGENTS.md in .codex.</text>
+  <text x="56" y="708" font-size="14" fill="#f2f2f2">One line between two marker comments:</text>
+  <text x="56" y="730" font-size="14" fill="#f2f2f2">read the craft index before planning.</text>
+  <rect x="496" y="624" width="388" height="118" rx="8" fill="none" stroke="#DFA63A" stroke-width="1.5"/>
+  <text x="516" y="658" font-size="18" font-weight="700" fill="#f2f2f2">&lt;tree&gt;\07 - Craft\INDEX.md</text>
+  <text x="516" y="686" font-size="14" fill="#f2f2f2">Every session, opened anywhere, reads it</text>
+  <text x="516" y="708" font-size="14" fill="#f2f2f2">before planning and plans only with</text>
+  <text x="516" y="730" font-size="14" fill="#f2f2f2">the approved lessons.</text>
+  <line x1="396" y1="683" x2="495" y2="683" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text text-anchor="middle" x="446" y="673" font-size="13" fill="#bdbdbd">line names</text>
+  <line x1="216" y1="742" x2="216" y2="785" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="226" y="770" font-size="13" fill="#bdbdbd">first</text>
+  <rect x="36" y="786" width="360" height="36" rx="18" fill="none" stroke="#DFA63A" stroke-width="1.5"/>
+  <text x="216" y="809" font-size="14" fill="#f2f2f2" text-anchor="middle">A backup is kept beside it</text>
 </svg>

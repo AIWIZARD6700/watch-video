@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 1480" width="920" height="1480" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title id="t">The loop that turns a video into rules</title>
+  <desc id="d">A video whose purpose includes a model is written up as a ledger and its check copy: every entry is Said, Shown or Tested, and a new ledger holds no Tested entry. What I took from this, the agent's reading, leads the report, closes the ledger and opens the check copy. With a knowledge home, the run's lessons go into each confirmed topic's craft note in 07 - Craft as candidates, not yet approved. If the user is not there, the three parts are written in the conversation note with every point marked not yet discussed, and nothing is adopted. If the user is there, the learning conversation runs in three parts: what is new to the agent, where people's testing beats its defaults, and what it changes for us; each part is written to the conversation note. Then the user decides what to adopt. A declined point is recorded in the conversation note with why. An adopted craft lesson: the user is shown the exact candidate lines and the index line, and only on a yes to that text are the lines moved into the note's sections, with the date, the user's words and a numbered Decision in 06 - Decisions, and the note's line is written in 07 - Craft INDEX.md when the yes names it. An adopted rule for an instruction file or a skill is written as a numbered Decision and changes nothing until the user approves its exact text; then the change is made. A later session follows its instructions as changed. A later session in the learning folder reads INDEX.md before planning because the folder's AGENTS.md says to; with setup's -Pointer, a session anywhere reads it too because one line in the agent's instruction file says to. That session plans with the approved lessons only, citing them, never with the candidates. When an entry is tried in real work, the ledger entry gets a line with the date, the project and whether it worked. The next video on the topic adds to the same note, and the loop runs again.</desc>
+  <defs>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#DFA63A"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="920" height="1480" rx="14" fill="#000000"/>
+
+  <g fill="none" stroke="#DFA63A" stroke-width="1.5">
+    <rect x="180" y="30" width="300" height="40" rx="20"/>
+    <rect x="60" y="100" width="540" height="76" rx="8"/>
+    <rect x="60" y="206" width="540" height="64" rx="8"/>
+    <rect x="60" y="300" width="540" height="76" rx="8"/>
+    <rect x="185" y="406" width="290" height="46" rx="8"/>
+    <rect x="640" y="392" width="250" height="84" rx="14"/>
+    <rect x="60" y="510" width="540" height="52" rx="8"/>
+    <rect x="60" y="592" width="540" height="52" rx="8"/>
+    <rect x="60" y="674" width="540" height="52" rx="8"/>
+    <rect x="640" y="510" width="250" height="216" rx="8"/>
+    <rect x="185" y="756" width="290" height="46" rx="8"/>
+    <rect x="60" y="856" width="250" height="76" rx="8"/>
+    <rect x="60" y="986" width="250" height="94" rx="8"/>
+    <rect x="60" y="1102" width="250" height="58" rx="8"/>
+    <rect x="350" y="856" width="250" height="76" rx="8"/>
+    <rect x="350" y="1102" width="250" height="58" rx="8"/>
+    <rect x="60" y="1240" width="540" height="64" rx="8"/>
+    <rect x="60" y="1334" width="540" height="64" rx="8"/>
+  </g>
+
+  <path d="M330 802 V826" fill="none" stroke="#DFA63A" stroke-width="2"/>
+  <g fill="none" stroke="#DFA63A" stroke-width="2" marker-end="url(#g)">
+    <path d="M330 70 V100"/>
+    <path d="M330 176 V206"/>
+    <path d="M330 270 V300"/>
+    <path d="M330 376 V406"/>
+    <path d="M475 429 H640"/>
+    <path d="M330 452 V510"/>
+    <path d="M330 562 V592"/>
+    <path d="M330 644 V674"/>
+    <path d="M330 726 V756"/>
+    <path d="M600 536 H640"/>
+    <path d="M600 618 H640"/>
+    <path d="M600 700 H640"/>
+    <path d="M475 779 H765 V726"/>
+    <path d="M330 826 H185 V856"/>
+    <path d="M330 826 H475 V856"/>
+    <path d="M185 932 V986"/>
+    <path d="M185 1080 V1102"/>
+    <path d="M475 932 V1102"/>
+    <path d="M100 1160 V1240"/>
+    <path d="M475 1160 V1240"/>
+    <path d="M330 1304 V1334"/>
+    <path d="M330 1398 V1426 H24 V50 H180"/>
+  </g>
+  <path d="M250 1160 V1240" fill="none" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#g)"/>
+  <circle cx="330" cy="826" r="4" fill="#DFA63A"/>
+
+  <text x="60" y="497" font-size="15" font-weight="600" fill="#DFA63A" letter-spacing="1">THE LEARNING CONVERSATION</text>
+  <g font-size="17" font-weight="700" fill="#f2f2f2">
+    <text x="76" y="124">The ledger and its check copy</text>
+    <text x="76" y="230">What I took from this (the agent's reading)</text>
+    <text x="76" y="324">The craft note: lessons as candidates</text>
+    <text x="76" y="534">1. New to me</text>
+    <text x="76" y="616">2. Where people's testing beats my defaults</text>
+    <text x="76" y="698">3. What it changes for us</text>
+    <text x="656" y="534">Conversation note</text>
+    <text x="76" y="880">Show the exact lines</text>
+    <text x="76" y="1010">Into its sections</text>
+    <text x="76" y="1126">Its line in INDEX.md</text>
+    <text x="366" y="880">A numbered Decision</text>
+    <text x="366" y="1126">The change is made</text>
+    <text x="76" y="1264">A later session, before planning</text>
+    <text x="76" y="1358">Tried in real work</text>
+  </g>
+  <g font-size="15" fill="#f2f2f2">
+    <text x="330" y="55" text-anchor="middle">A video; the purpose includes a model</text>
+    <text x="330" y="434" text-anchor="middle">Is the user here?</text>
+    <text x="330" y="784" text-anchor="middle">Which does the user adopt?</text>
+  </g>
+  <g font-size="14" fill="#f2f2f2">
+    <text x="76" y="146">each entry Said, Shown or Tested; a new ledger holds no Tested entry;</text>
+    <text x="76" y="164">the check copy is ledger.html and its PDF, every page looked at</text>
+    <text x="76" y="252">leads the report, closes ledger.md and opens the check copy</text>
+    <text x="76" y="346">with a knowledge home: each confirmed topic's note in 07 - Craft,</text>
+    <text x="76" y="364">under "Candidates, not yet approved"</text>
+    <text x="765" y="420" text-anchor="middle">The three parts in the note,</text>
+    <text x="765" y="438" text-anchor="middle">every point marked</text>
+    <text x="765" y="456" text-anchor="middle">not yet discussed; nothing adopted</text>
+    <text x="76" y="552">after its training or never in it; recorded in full, not summed up</text>
+    <text x="76" y="634">its default named honestly, what they found, the evidence shown</text>
+    <text x="76" y="716">a specific rule, set against what we have, and what it would replace</text>
+    <text x="656" y="556">beside the video note:</text>
+    <text x="656" y="574">each question and answer,</text>
+    <text x="656" y="592">the user's key words,</text>
+    <text x="656" y="610">what was adopted and</text>
+    <text x="656" y="628">what declined, and why;</text>
+    <text x="656" y="646">links to the ledger and</text>
+    <text x="656" y="664">every Decision or craft</text>
+    <text x="656" y="682">note it produced</text>
+    <text x="76" y="902">the candidate lines, each</text>
+    <text x="76" y="920">with its section; the index line</text>
+    <text x="76" y="1032">with the date and the user's</text>
+    <text x="76" y="1050">words; a numbered Decision</text>
+    <text x="76" y="1068">in 06 - Decisions</text>
+    <text x="76" y="1148">07 - Craft, when the yes names it</text>
+    <text x="366" y="902">in 06 - Decisions; it changes</text>
+    <text x="366" y="920">nothing yet</text>
+    <text x="366" y="1148">to the instruction file or skill</text>
+    <text x="76" y="1286">reads INDEX.md; plans with the approved lessons only, never the candidates</text>
+    <text x="76" y="1380">the ledger entry gets a line: the date, the project, and whether it worked</text>
+  </g>
+  <g font-size="13" fill="#bdbdbd">
+    <text x="558" y="420" text-anchor="middle">no</text>
+    <text x="338" y="486">yes</text>
+    <text x="620" y="771" text-anchor="middle">declined, and why</text>
+    <text x="193" y="848">a craft lesson</text>
+    <text x="483" y="848">a rule for an instruction file or a skill</text>
+    <text x="193" y="964">only on a yes to that text</text>
+    <text x="483" y="1000">only when the user</text>
+    <text x="483" y="1016">approves its exact text</text>
+    <text x="108" y="1192">its AGENTS.md, in</text>
+    <text x="108" y="1208">the learning folder</text>
+    <text x="258" y="1192">with -Pointer: one line in the</text>
+    <text x="258" y="1208">instruction file, any session</text>
+    <text x="483" y="1192">its instructions,</text>
+    <text x="483" y="1208">as changed</text>
+    <text x="40" y="1448">the next video on the topic adds to the same note</text>
+  </g>
+</svg>

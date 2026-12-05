@@ -1,44 +1,73 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 733" width="920" height="733" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 800" width="920" height="800" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
   <title id="t">What one run makes</title>
-  <desc id="d">One run writes one folder into the video library, named for the day, the channel, the title and the video's id. It holds a README report, the description, the comments, a transcript folder, the kept frames, the contact sheets, an index, a notes file, and the sheets of dropped frames, plus a source folder for a local file. Three more folders appear only when you ask for a closer look: every frame, its contact sheets, and one folder for each stretch you capture.</desc>
+  <desc id="d">One run writes one folder into the video library, named for the day, the channel, the title and the video's id. A trunk wire runs down from the folder name with a branch to each item inside it: a README report, the description, the comments, a transcript folder, the kept frames, the contact sheets, an index, a notes file, the sheets of dropped frames, and a source folder for a local file. A gold dashed branch labelled only when you ask for a closer look leads to three more folders: every frame, its contact sheets, and one folder for each stretch you capture.</desc>
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-      <path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#DFA63A"/>
     </marker>
   </defs>
-  <rect x="0" y="0" width="920" height="733" rx="14" fill="#f6f7f9" stroke="#d0d5dd"/>
-  <text x="36" y="44" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">ONE RUN MAKES ONE FOLDER IN YOUR VIDEO LIBRARY</text>
-  <text x="36" y="80" font-size="19" font-weight="700" fill="#111827">2026-12-05 Channel - Title [video id]</text>
-  <text x="36" y="106" font-size="15" fill="#374151">The day, the channel, the title and the video's id. A local file's folder uses its file name and an eight character hash.</text>
-  <text x="36" y="128" font-size="15" fill="#374151">Each name below is a file or a folder inside it.</text>
-  <rect x="36" y="150" width="848" height="336" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="56" y="186" font-size="15" font-weight="700" fill="#111827">00 README.md</text>
-  <text x="390" y="186" font-size="15" fill="#374151">The run's report: title, link, dates, language, known limits</text>
-  <text x="56" y="217" font-size="15" font-weight="700" fill="#111827">00 description.md</text>
-  <text x="390" y="217" font-size="15" fill="#374151">The uploader's description, chapters and tags</text>
-  <text x="56" y="248" font-size="15" font-weight="700" fill="#111827">00 comments.md</text>
-  <text x="390" y="248" font-size="15" fill="#374151">YouTube's pinned and top comments, or why there are none</text>
-  <text x="56" y="279" font-size="15" font-weight="700" fill="#111827">01 transcript\</text>
-  <text x="390" y="279" font-size="15" fill="#374151">transcript.json (a time on every word), transcript.txt, captions.txt</text>
-  <text x="56" y="310" font-size="15" font-weight="700" fill="#111827">02 frames\</text>
-  <text x="390" y="310" font-size="15" fill="#374151">The kept frames, named by their time, and frames.json</text>
-  <text x="56" y="341" font-size="15" font-weight="700" fill="#111827">03 sheets\</text>
-  <text x="390" y="341" font-size="15" fill="#374151">One contact sheet per minute, the time on every tile</text>
-  <text x="56" y="372" font-size="15" font-weight="700" fill="#111827">04 index.md</text>
-  <text x="390" y="372" font-size="15" fill="#374151">The video in time order: the words, the frames, each stretch's kind</text>
-  <text x="56" y="403" font-size="15" font-weight="700" fill="#111827">05 notes.md</text>
-  <text x="390" y="403" font-size="15" fill="#374151">Five empty headings for the agent's notes; never overwritten</text>
-  <text x="56" y="434" font-size="15" font-weight="700" fill="#111827">06 dropped frames\</text>
-  <text x="390" y="434" font-size="15" fill="#374151">Sheets of frames dropped from people and presenter stretches</text>
-  <text x="56" y="465" font-size="15" font-weight="700" fill="#111827">source\</text>
-  <text x="390" y="465" font-size="15" fill="#374151">A copy of a local file. A linked video is never kept.</text>
-  <text x="36" y="542" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">ONLY WHEN YOU ASK FOR A CLOSER LOOK</text>
-  <rect x="36" y="556" width="848" height="121" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="56" y="592" font-size="15" font-weight="700" fill="#111827">07 every frame\</text>
-  <text x="390" y="592" font-size="15" fill="#374151">Every frame, identical ones set aside, and every-frame.json</text>
-  <text x="56" y="623" font-size="15" font-weight="700" fill="#111827">08 every frame sheets\</text>
-  <text x="390" y="623" font-size="15" fill="#374151">Contact sheets of them, and a set aside folder of tiles</text>
-  <text x="56" y="654" font-size="15" font-weight="700" fill="#111827">09 stretch &lt;start&gt; to &lt;end&gt; at &lt;rate&gt;\</text>
-  <text x="390" y="654" font-size="15" fill="#374151">One part of the video: frames, sheets and stretch.json</text>
-  <text x="460" y="705" font-size="14" fill="#4b5563" text-anchor="middle">07 and 08 come from --every-frame. 09 comes from --stretch with --rate, and needs a folder from an earlier run.</text>
+  <rect x="0" y="0" width="920" height="800" rx="14" fill="#000000"/>
+  <text x="36" y="44" font-size="15" font-weight="600" fill="#DFA63A" letter-spacing="1">ONE RUN MAKES ONE FOLDER IN YOUR VIDEO LIBRARY</text>
+  <text x="36" y="80" font-size="19" font-weight="700" fill="#f2f2f2">2026-12-05 Channel - Title [video id]</text>
+  <text x="36" y="104" font-size="14" fill="#f2f2f2">The day, the channel, the title and the video's id.</text>
+  <text x="36" y="124" font-size="14" fill="#f2f2f2">A local file's folder uses its file name and an eight character hash.</text>
+  <line x1="52" y1="142" x2="52" y2="475" stroke="#DFA63A" stroke-width="2"/>
+  <circle cx="52" cy="169" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="169" x2="91" y2="169" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="174" font-size="15" font-weight="700" fill="#f2f2f2">00 README.md</text>
+  <text x="300" y="174" font-size="14" fill="#f2f2f2">The run's report: title, link, dates, language, known limits</text>
+  <circle cx="52" cy="203" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="203" x2="91" y2="203" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="208" font-size="15" font-weight="700" fill="#f2f2f2">00 description.md</text>
+  <text x="300" y="208" font-size="14" fill="#f2f2f2">The uploader's description, chapters and tags</text>
+  <circle cx="52" cy="237" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="237" x2="91" y2="237" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="242" font-size="15" font-weight="700" fill="#f2f2f2">00 comments.md</text>
+  <text x="300" y="242" font-size="14" fill="#f2f2f2">YouTube's pinned and top comments, or why there are none</text>
+  <circle cx="52" cy="271" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="271" x2="91" y2="271" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="276" font-size="15" font-weight="700" fill="#f2f2f2">01 transcript\</text>
+  <text x="300" y="276" font-size="14" fill="#f2f2f2">transcript.json (a time on every word), transcript.txt, captions.txt</text>
+  <circle cx="52" cy="305" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="305" x2="91" y2="305" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="310" font-size="15" font-weight="700" fill="#f2f2f2">02 frames\</text>
+  <text x="300" y="310" font-size="14" fill="#f2f2f2">The kept frames, named by their time, and frames.json</text>
+  <circle cx="52" cy="339" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="339" x2="91" y2="339" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="344" font-size="15" font-weight="700" fill="#f2f2f2">03 sheets\</text>
+  <text x="300" y="344" font-size="14" fill="#f2f2f2">One contact sheet per minute, the time on every tile</text>
+  <circle cx="52" cy="373" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="373" x2="91" y2="373" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="378" font-size="15" font-weight="700" fill="#f2f2f2">04 index.md</text>
+  <text x="300" y="378" font-size="14" fill="#f2f2f2">The video in time order: the words, the frames, each stretch's kind</text>
+  <circle cx="52" cy="407" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="407" x2="91" y2="407" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="412" font-size="15" font-weight="700" fill="#f2f2f2">05 notes.md</text>
+  <text x="300" y="412" font-size="14" fill="#f2f2f2">Five empty headings for the agent's notes; never overwritten</text>
+  <circle cx="52" cy="441" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="441" x2="91" y2="441" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="446" font-size="15" font-weight="700" fill="#f2f2f2">06 dropped frames\</text>
+  <text x="300" y="446" font-size="14" fill="#f2f2f2">Sheets of frames dropped from people and presenter stretches</text>
+  <circle cx="52" cy="475" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="475" x2="91" y2="475" stroke="#DFA63A" stroke-width="2" marker-end="url(#a)"/>
+  <text x="100" y="480" font-size="15" font-weight="700" fill="#f2f2f2">source\</text>
+  <text x="300" y="480" font-size="14" fill="#f2f2f2">A copy of a local file. A linked video is never kept.</text>
+  <line x1="52" y1="475" x2="52" y2="526" stroke="#DFA63A" stroke-width="2"/>
+  <circle cx="52" cy="526" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="526" x2="92" y2="526" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="100" y="531" font-size="15" font-weight="600" fill="#DFA63A" letter-spacing="1">ONLY WHEN YOU ASK FOR A CLOSER LOOK</text>
+  <line x1="52" y1="526" x2="52" y2="691" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4"/>
+  <circle cx="52" cy="575" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="575" x2="91" y2="575" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="100" y="580" font-size="15" font-weight="700" fill="#f2f2f2">07 every frame\</text>
+  <text x="100" y="602" font-size="14" fill="#f2f2f2">Every frame, identical ones set aside, and every-frame.json</text>
+  <circle cx="52" cy="633" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="633" x2="91" y2="633" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="100" y="638" font-size="15" font-weight="700" fill="#f2f2f2">08 every frame sheets\</text>
+  <text x="100" y="660" font-size="14" fill="#f2f2f2">Contact sheets of them, and a set aside folder of tiles</text>
+  <circle cx="52" cy="691" r="4" fill="#DFA63A"/>
+  <line x1="52" y1="691" x2="91" y2="691" stroke="#DFA63A" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="100" y="696" font-size="15" font-weight="700" fill="#f2f2f2">09 stretch &lt;start&gt; to &lt;end&gt; at &lt;rate&gt;\</text>
+  <text x="100" y="718" font-size="14" fill="#f2f2f2">One part of the video: frames, sheets and stretch.json</text>
+  <text x="36" y="762" font-size="14" fill="#bdbdbd">07 and 08 come from --every-frame. 09 comes from --stretch with --rate, and needs a folder from an earlier run.</text>
 </svg>

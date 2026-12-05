@@ -1,51 +1,152 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 700" width="920" height="700" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
-  <title id="t">How the tool chooses frames</title>
-  <desc id="d">The tool measures how much of each picture is plain and labels each run of frames with one of four kinds. People, a camera picture: keeps the first frame, each cut, an object held up, and a frame at least every 10 seconds. Content, a screen with no presenter: keeps every change and drops duplicates. Content with presenter, a screen with a moving corner picture: keeps changes elsewhere, with the corner left out of the comparison. Uncertain: keeps every frame. A held object, about a third of the picture different for 1.5 seconds or more, is kept with the sharpest frame of its run. Frames dropped from people and presenter stretches go on dropped-frame sheets, 20 tiles to a sheet; duplicates from plain content are only counted.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 1120" width="920" height="1120" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title id="t">How the tool decides on each frame</title>
+  <desc id="d">Each sampled frame, or scene change, is sorted by how much of the picture is plain, the share of flat 8 by 8 blocks; a run of frames of one kind is a stretch. Under 18 percent plain is a camera picture and goes to the people rules. Between 18 and 27 percent is uncertain, and every uncertain frame is kept. Over 27 percent is a screen, which asks whether the stretch has a moving corner picture: blocks that change in half the frame pairs, over 10 pairs or more, and look like a camera. No corner makes it content; a corner of 40 percent of the picture or less makes it presenter; a larger one makes it uncertain. People: the first frame of the stretch is kept; else a cut, half the picture changed since the frame before, is kept; else a third of the picture differing from the last keep for 1.5 seconds, a held object, keeps that frame and the run's sharpest; else a frame is kept when the next would come over 10 seconds after the last keep; else it is dropped to the dropped-frame sheet. Presenter: the corner is masked while both frames show a camera there and the rest is compared with the content tests; a change is kept, else the frame is dropped to the dropped-frame sheet. Content: a frame that matches the newest kept frame is a copy, dropped and only counted. A frame that matches neither the newest nor one of the 2 older kept frames is kept. A frame that matches an older kept frame, before 4 in a row have matched the newest, waits: the loop takes the next frame, and once 4 in a row match that older frame the first of them is kept. Dropped people and presenter frames go to 06 dropped frames on sheets of 20 tiles; every kept frame goes to 02 frames and onto its minute's sheet in 03 sheets. Checked state by state on one real video at 0.5 s, a held book included; since read by eye at 2 and 5 s. A whiteboard, a drawing-heavy video and other objects held up to the camera are not yet checked.</desc>
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-      <path d="M0 0 L10 5 L0 10 z" fill="#4b5563"/>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#DFA63A"/>
     </marker>
   </defs>
-  <rect x="0" y="0" width="920" height="700" rx="14" fill="#f6f7f9" stroke="#d0d5dd"/>
-  <text x="36" y="44" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">EACH STRETCH GETS ONE OF FOUR KINDS</text>
-  <text x="36" y="70" font-size="15" fill="#374151">The tool measures how much of each picture is plain: little means a camera, much means a screen.</text>
-  <rect x="36" y="88" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="56" y="124" font-size="19" font-weight="700" fill="#111827">People</text>
-  <text x="56" y="154" font-size="15" fill="#374151">A camera picture of people.</text>
-  <text x="56" y="176" font-size="15" fill="#374151">Keeps the first frame, each cut, an object held</text>
-  <text x="56" y="198" font-size="15" fill="#374151">up (see below), and a frame at least every</text>
-  <text x="56" y="220" font-size="15" fill="#374151">10 seconds. The rest is dropped.</text>
-  <rect x="468" y="88" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="488" y="124" font-size="19" font-weight="700" fill="#111827">Content</text>
-  <text x="488" y="154" font-size="15" fill="#374151">A screen with no presenter picture.</text>
-  <text x="488" y="176" font-size="15" fill="#374151">Keeps every change. Drops a frame that matches</text>
-  <text x="488" y="198" font-size="15" fill="#374151">the last one kept. A return to an older screen</text>
-  <text x="488" y="220" font-size="15" fill="#374151">is kept once four frames in a row match it.</text>
-  <rect x="36" y="248" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="56" y="284" font-size="19" font-weight="700" fill="#111827">Content with presenter</text>
-  <text x="56" y="314" font-size="15" fill="#374151">A screen with a moving corner picture.</text>
-  <text x="56" y="336" font-size="15" fill="#374151">Keeps changes anywhere but the corner, which</text>
-  <text x="56" y="358" font-size="15" fill="#374151">is left out of the comparison. The corner</text>
-  <text x="56" y="380" font-size="15" fill="#374151">appearing or going counts as a change.</text>
-  <rect x="468" y="248" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="488" y="284" font-size="19" font-weight="700" fill="#111827">Uncertain</text>
-  <text x="488" y="314" font-size="15" fill="#374151">A picture the tool cannot place as either.</text>
-  <text x="488" y="336" font-size="15" fill="#374151">Keeps every frame, because a dropped frame</text>
-  <text x="488" y="358" font-size="15" fill="#374151">cannot be brought back from the folder: a</text>
-  <text x="488" y="380" font-size="15" fill="#374151">linked video is deleted when the run ends.</text>
-  <text x="36" y="432" font-size="15" font-weight="600" fill="#4b5563" letter-spacing="1">TWO RULES THAT KEEP THE THINNING HONEST</text>
-  <rect x="36" y="448" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="56" y="484" font-size="19" font-weight="700" fill="#111827">A held object (people only)</text>
-  <text x="56" y="514" font-size="15" fill="#374151">If about a third of the picture differs from</text>
-  <text x="56" y="536" font-size="15" fill="#374151">the last kept frame for 1.5 seconds or more,</text>
-  <text x="56" y="558" font-size="15" fill="#374151">the tool keeps that frame and the sharpest</text>
-  <text x="56" y="580" font-size="15" fill="#374151">one of the run. A book held up is caught.</text>
-  <rect x="468" y="448" width="416" height="144" rx="10" fill="#ffffff" stroke="#9aa3b2" stroke-width="1.5"/>
-  <text x="488" y="484" font-size="19" font-weight="700" fill="#111827">Dropped-frame sheets</text>
-  <text x="488" y="514" font-size="15" fill="#374151">Frames dropped from people and presenter</text>
-  <text x="488" y="536" font-size="15" fill="#374151">stretches go on sheets in 06 dropped frames,</text>
-  <text x="488" y="558" font-size="15" fill="#374151">20 tiles to a sheet. Plain-content duplicates</text>
-  <text x="488" y="580" font-size="15" fill="#374151">have no sheet; they are only counted.</text>
-  <text x="460" y="630" font-size="14" fill="#4b5563" text-anchor="middle">The people and presenter rules were checked by eye on one real video at the 0.5 second rate.</text>
-  <text x="460" y="652" font-size="14" fill="#4b5563" text-anchor="middle">Other rates, and videos over 15 minutes, are not proven.</text>
+  <rect x="0" y="0" width="920" height="1120" rx="14" fill="#000000"/>
+
+  <g fill="none" stroke="#DFA63A" stroke-width="1.5">
+    <rect x="300" y="30" width="320" height="40" rx="20"/>
+    <rect x="250" y="96" width="420" height="74" rx="8"/>
+    <rect x="330" y="240" width="320" height="74" rx="8"/>
+    <rect x="66" y="380" width="200" height="56" rx="8"/>
+    <rect x="66" y="476" width="200" height="74" rx="8"/>
+    <rect x="66" y="590" width="200" height="110" rx="8"/>
+    <rect x="66" y="740" width="200" height="74" rx="8"/>
+    <rect x="290" y="380" width="180" height="100" rx="8"/>
+    <rect x="290" y="520" width="180" height="62" rx="8"/>
+    <rect x="540" y="380" width="200" height="56" rx="8"/>
+    <rect x="540" y="480" width="200" height="94" rx="8"/>
+    <rect x="600" y="620" width="140" height="56" rx="8"/>
+    <rect x="790" y="380" width="100" height="72" rx="8"/>
+    <rect x="120" y="850" width="250" height="60" rx="8"/>
+    <rect x="445" y="850" width="110" height="44" rx="22"/>
+    <rect x="300" y="970" width="400" height="62" rx="8"/>
+  </g>
+
+  <g fill="none" stroke="#DFA63A" stroke-width="2">
+    <path d="M460 170 V200"/>
+    <path d="M650 277 H840"/>
+    <path d="M490 314 V340"/>
+    <path d="M66 408 H34 V940 H840 V452"/>
+    <path d="M66 513 H34"/>
+    <path d="M66 645 H34"/>
+    <path d="M66 777 H34"/>
+    <path d="M440 582 V940"/>
+    <path d="M565 574 V940"/>
+    <path d="M670 676 V940"/>
+  </g>
+  <g fill="none" stroke="#DFA63A" stroke-width="2" marker-end="url(#g)">
+    <path d="M460 70 V96"/>
+    <path d="M460 200 H166 V380"/>
+    <path d="M460 200 H840 V380"/>
+    <path d="M460 200 V240"/>
+    <path d="M490 340 H380 V380"/>
+    <path d="M490 340 H640 V380"/>
+    <path d="M166 436 V476"/>
+    <path d="M166 550 V590"/>
+    <path d="M166 700 V740"/>
+    <path d="M166 814 V850"/>
+    <path d="M380 480 V520"/>
+    <path d="M320 582 V850"/>
+    <path d="M540 420 H500 V850"/>
+    <path d="M640 436 V480"/>
+    <path d="M670 574 V620"/>
+    <path d="M740 648 H770 V360 H700 V380"/>
+    <path d="M500 940 V970"/>
+  </g>
+  <g fill="#DFA63A">
+    <circle cx="460" cy="200" r="4"/>
+    <circle cx="840" cy="277" r="4"/>
+    <circle cx="490" cy="340" r="4"/>
+    <circle cx="34" cy="513" r="4"/>
+    <circle cx="34" cy="645" r="4"/>
+    <circle cx="34" cy="777" r="4"/>
+    <circle cx="440" cy="940" r="4"/>
+    <circle cx="500" cy="940" r="4"/>
+    <circle cx="565" cy="940" r="4"/>
+    <circle cx="670" cy="940" r="4"/>
+  </g>
+
+  <g font-size="17" font-weight="700" fill="#f2f2f2">
+    <text x="266" y="122">How much of the picture is plain?</text>
+    <text x="346" y="264">A moving corner picture?</text>
+    <text x="306" y="404">Mask the corner</text>
+    <text x="306" y="546">A change?</text>
+    <text x="840" y="404" text-anchor="middle">Uncertain</text>
+    <text x="245" y="874" text-anchor="middle">06 dropped frames</text>
+    <text x="500" y="994" text-anchor="middle">Kept: 02 frames</text>
+  </g>
+  <g font-size="15" fill="#f2f2f2">
+    <text x="460" y="55" text-anchor="middle">A sampled frame, or a scene change</text>
+    <text x="82" y="404">First frame of</text>
+    <text x="82" y="424">the stretch?</text>
+    <text x="82" y="500">Half the picture</text>
+    <text x="82" y="520">changed since the</text>
+    <text x="82" y="540">frame before (a cut)?</text>
+    <text x="82" y="614">About a third differs from</text>
+    <text x="82" y="634">the last keep, for</text>
+    <text x="82" y="654">1.5 s (a held object)?</text>
+    <text x="82" y="764">Would the next frame</text>
+    <text x="82" y="784">come over 10 s after</text>
+    <text x="82" y="804">the last keep?</text>
+    <text x="556" y="404">Matches the newest</text>
+    <text x="556" y="424">kept frame?</text>
+    <text x="556" y="504">Matches one of the</text>
+    <text x="556" y="524">2 older kept frames,</text>
+    <text x="556" y="544">before 4 in a row</text>
+    <text x="556" y="564">matched the newest?</text>
+    <text x="614" y="644">4 in a row</text>
+    <text x="614" y="664">match it?</text>
+    <text x="840" y="426" text-anchor="middle">keep every</text>
+    <text x="840" y="444" text-anchor="middle">frame</text>
+    <text x="245" y="896" text-anchor="middle">sheets of 20 tiles each</text>
+    <text x="500" y="877" text-anchor="middle">counted only</text>
+  </g>
+  <g font-size="14" fill="#f2f2f2">
+    <text x="306" y="426">while both frames</text>
+    <text x="306" y="444">show a camera there,</text>
+    <text x="306" y="462">compare the rest</text>
+    <text x="500" y="1016" text-anchor="middle">and on its minute's sheet in 03 sheets</text>
+  </g>
+  <g font-size="14" fill="#bdbdbd">
+    <text x="266" y="146">share of flat 8x8 blocks; a run of one kind is a stretch</text>
+    <text x="346" y="286">blocks that change in half the pairs,</text>
+    <text x="346" y="304">10 pairs or more, that look like a camera</text>
+    <text x="82" y="676">yes keeps that frame</text>
+    <text x="82" y="694">and the run's sharpest</text>
+    <text x="306" y="568">with content's tests</text>
+    <text x="460" y="1074" text-anchor="middle">Checked state by state on one real video at 0.5 s, a held book included; since read by eye at 2 and 5 s.</text>
+    <text x="460" y="1094" text-anchor="middle">A whiteboard, a drawing-heavy video and other held objects are not yet checked.</text>
+  </g>
+  <g font-size="13" fill="#bdbdbd">
+    <text x="300" y="193" text-anchor="middle">under 18% plain: people</text>
+    <text x="650" y="193" text-anchor="middle">18 to 27%: uncertain</text>
+    <text x="468" y="226">over 27%: screen</text>
+    <text x="745" y="270" text-anchor="middle">over 40%: uncertain</text>
+    <text x="372" y="366" text-anchor="end">presenter: corner 40% or less</text>
+    <text x="632" y="366" text-anchor="end">content: no corner</text>
+    <text x="50" y="402" text-anchor="middle">yes</text>
+    <text x="50" y="507" text-anchor="middle">yes</text>
+    <text x="50" y="639" text-anchor="middle">yes</text>
+    <text x="50" y="771" text-anchor="middle">yes</text>
+    <text x="174" y="462">no</text>
+    <text x="174" y="576">no</text>
+    <text x="174" y="726">no</text>
+    <text x="174" y="836">no: dropped</text>
+    <text x="328" y="606">no: dropped</text>
+    <text x="448" y="606">yes</text>
+    <text x="520" y="414" text-anchor="middle">yes</text>
+    <text x="494" y="700" text-anchor="end">a copy</text>
+    <text x="648" y="462">no</text>
+    <text x="573" y="596">no: keep</text>
+    <text x="678" y="600">yes</text>
+    <text x="755" y="642" text-anchor="middle">no</text>
+    <text x="735" y="353" text-anchor="middle">next frame</text>
+    <text x="678" y="700">yes: keep the</text>
+    <text x="678" y="716">return's first frame</text>
+  </g>
 </svg>
