@@ -192,7 +192,7 @@ The brief is written as one HTML page, with its pictures in a `pictures` folder 
 
 ## Model learning
 
-Model learning is for a model that should learn a craft from a video: what the person did, in what order, what went wrong, and how they put it right. The agent writes a ledger for that instead of a brief. Ask for it by name, or answer "a model" to the purpose question. It starts only on your word.
+Model learning is for a model that should learn a craft from a video: what the person did, in what order, what went wrong, and how they put it right. The agent writes a ledger for that, and no brief unless you are learning too. Ask for it by name, or answer "a model" to the purpose question. Answer "for you and me to learn" and it runs the same way, and you also get a brief after the conversation that closes with what was taken away and adopted. It starts only on your word.
 
 Model learning is new (added on 2026-11-22) and has no tests of its own. Treat its output as a draft.
 
@@ -226,13 +226,16 @@ The ledger records what the video, its description or its comments say or show, 
 
 ### After the ledger: turning what was learned into rules
 
-The ledger is not the end of a run. The rules come from the conversation after it, and later sessions read what that conversation approves. The loop has five steps:
+The ledger is not the end of a run. The rules come from the conversation after it, and later sessions read what that conversation approves. The loop has six steps:
 
 1. You give the agent a link to learn from.
 2. The agent writes the ledger and ends it with "What I took from this".
-3. You and the agent talk over what it took away, and the gaps it found in how you work together.
-4. You approve specific rules, as numbered decisions and craft notes.
-5. The approved rules land where every later session and subagent reads them: a craft note, a line in the craft library's index, and a pointer in the agent's global instructions that tells every session to read that index before planning. Setup can add that pointer (see [Install](#install)).
+3. You and the agent talk over what it took away, under "What this means for how we work", in three parts: what is new to the agent (what came after its training or was never in it); where people's testing beats its default way of working, such as handoffs, the context window or compaction; and what it would change in your instructions, skills and craft notes, as specific rules.
+4. The conversation is kept as a note in your learning folder, "Learning conversation - date - channel - title", beside the video note, so "why did we do this?" can be answered weeks later. The note can be made into a PDF.
+5. You approve specific rules, as numbered decisions and craft notes.
+6. The approved rules land where every later session and subagent reads them: a craft note, a line in the craft library's index, and a pointer in the agent's global instructions that tells every session to read that index before planning. Setup can add that pointer (see [Install](#install)).
+
+The conversation runs whenever the purpose includes the agent, such as "for you and me to learn". A playlist whose purpose includes the agent gets one conversation. Other runs offer it in one line.
 
 Nothing is used until you approve it. Here is the loop on real runs, from the owner's own records. Names, emails and paths are left out, and the quotes are as given, with spelling corrected.
 
@@ -317,6 +320,8 @@ repository. If any step fails, stop and show me the exact error.
 Then restart the agent app so it loads the skill.
 
 What `-Pointer` writes: one line, between the marker comments `<!-- watch-video: knowledge home pointer, start -->` and `<!-- watch-video: knowledge home pointer, end -->`, at the end of the agent's instruction file (`CLAUDE.md` in the Claude folder, `AGENTS.md` in the Codex folder). It tells every later session to read the agent's craft index, `07 - Craft\INDEX.md` in its tree in the learning folder, before planning, and to plan with the approved lessons only. Setup keeps a copy of the file beside it first (`.bak-` and the date and time), changes nothing outside the markers, and keeps the file's encoding and line endings; running it again replaces only the text between the markers. A file it cannot change safely (not UTF-8, read-only, hidden, or with a marker missing, repeated, out of order or not on a line of its own) is left as it is, and setup prints the line for you to add by hand. Two markers shown on lines of their own inside a fenced example in that file are still taken as the block, so keep such an example out of it. To remove the pointer, delete the two markers and the line between them.
+
+A learning folder is a suggestion, not a requirement. It helps because later sessions find what was learned, the approved rules stay in one place, and the conversations about each video are kept. Those notes hold your own words, so keep the folder private. Shape it to how you work: the layout that suits one person may not suit you. Obsidian is one option that helps. It reads a folder of notes as linked pages, with search and links between them, so a growing set of craft notes is easy to browse. It is never required, and any folder works.
 
 ### Without git: Download ZIP
 
@@ -433,6 +438,7 @@ These are the 100 language codes the model knows (Serbian, Croatian and Bosnian 
 
 ## What changed, and when
 
+- 2026-12-04: After a run whose purpose includes the agent, it holds a learning conversation on what the video changes in how you work with AI, keeps it as a note, and, when you are learning too, makes a brief after it.
 - 2026-12-03: A name card on screen sets who is speaking in a playlist chapter.
 - 2026-12-03: The who-is-speaking paragraph is left out of a chapter's word count.
 - 2026-12-02: The channel is never credited as narrator by default, and a bare time in a Left out or Limits line is refused.

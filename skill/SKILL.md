@@ -24,7 +24,7 @@ The commands `PLAYLIST.md` uses, in the same form:
     [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{{PYTHON}}" "{{SCRIPT}}" "<playlist link>" --list-playlist{{LIBRARY_ARG}}
     [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{{PYTHON}}" "{{SCRIPT}}" "<playlist link>" --playlist{{LIBRARY_ARG}}
 
-Purpose. When the user's request does not name the purpose (a model, a person, teaching or curiosity), ask once, in one line, while the tool runs: is this for a model to learn from (Model learning), for a person to learn from, to teach others, or curiosity? When the answer is a model, or the user says "Model learning", read `MODEL-LEARNING.md` beside this file and follow it for the rest of the run. Model learning starts on the user's word alone.
+Purpose. When the user's request does not name the purpose (a model, a person, teaching or curiosity), ask once, in one line, while the tool runs: is this for a model to learn from (Model learning), for a person to learn from, to teach others, or curiosity? When the answer includes a model, alone or with a person or teaching (such as "for you and me to learn"), or the user says "Model learning", read `MODEL-LEARNING.md` beside this file and follow it for the rest of the run, its learning conversation (section 7) included. Model learning starts on the user's word alone.
 
 Session name. In the report before reading, offer once to rename the session after the video, where the app allows it. This holds for every purpose.
 
@@ -109,7 +109,7 @@ After "Events and ties", and before the five headings, say what you read and wha
 
 ## 4. Report
 
-Give the user the summary, the three or four things most worth knowing, the cross-check findings, what applies, and what you did not read. Name the connections that carry the video and the easter eggs you found. Give the video folder path and the notes path. Then offer a brief in one line.
+Give the user the summary, the three or four things most worth knowing, the cross-check findings, what applies, and what you did not read. Name the connections that carry the video and the easter eggs you found. Give the video folder path and the notes path. Then offer a brief in one line. When the purpose did not include a model, add one more line offering the learning conversation (`MODEL-LEARNING.md` section 7): what this video could change in how you and the agent work with AI, if the user wants to go over it.
 
 ## 5. Build a brief
 

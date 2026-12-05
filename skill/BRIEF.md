@@ -6,7 +6,7 @@ A brief is a document for a reader, built from one or more watched videos. The n
 
 Before writing, ask these together in one message. Skip any the user's request already answers.
 
-1. What is the brief for: a person to learn from, to teach others, or curiosity? Skip it when the user answered the purpose question at the start of the watch. A model to learn from gets a ledger, which `MODEL-LEARNING.md` beside this file sets out.
+1. What is the brief for: a person to learn from, to teach others, or curiosity? Skip it when the user answered the purpose question at the start of the watch. A model to learn from gets a ledger, which `MODEL-LEARNING.md` beside this file sets out. When the purpose is a model and a person or teaching, the brief comes after the learning conversation and closes with what was taken away and adopted, as `MODEL-LEARNING.md` section 7 says.
 2. How should it read: plain working style, the video's own energy, or a voice you name?
 3. Are there more videos on this topic to watch before I build it?
 4. How deep should it go? Give these as examples: an overview (the cover and one page, the main points only), a working brief (a length that grows with the video, every claim with its time), or a full treatment (every event with what happens, what it points at and why it matters; every connection and easter egg; frames beside every point; a glossary; as long as it takes).
