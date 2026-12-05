@@ -767,10 +767,10 @@ class PipelineTest(unittest.TestCase):
         seg = [{"id": 0, "start": 0.0, "end": 1.0, "text": "Здраво", "words": []}]
         voice = {"voice_filter": "default", "voice_filter_kept_seconds": {"default": 1.0, "lowered": 1.0}}
         heard = [["sr", 0.874], ["hr", 0.08], ["bs", 0.03]]
-        for result, lang, prob, line in ((("cpu", "sr", 0.874, seg, voice, heard + [["ru", 0.001]]), "sr", 0.874,
+        for result, lang, prob, line in ((("cpu", "sr", 0.874, seg, voice, heard + [["ru", 0.001]], None), "sr", 0.874,
                                           "- Spoken language: `sr`, detected by the speech model (score 0.874; next "
                                           "hr (0.080), bs (0.030)); the transcript is in this language"),
-                                         (("cpu", None, None, [], voice, []), None, None,
+                                         (("cpu", None, None, [], voice, [], None), None, None,
                                           "- Spoken language: none, no speech found")):
             with mock.patch.object(wv, "transcribe", return_value=result):
                 code, out, err = run_main(str(SILENT), "--library", str(fresh("spoken")))
@@ -783,6 +783,24 @@ class PipelineTest(unittest.TestCase):
             self.assertEqual(s["languages_heard"], heard if lang else [])
             self.assertEqual(t["languages_heard"], heard if lang else [])
             self.assertIn(line, (folder / "00 README.md").read_text("utf-8").splitlines())
+
+    def test_a_persons_caption_track_reaches_the_language_pick_and_an_automatic_one_does_not(self):
+        seg = [{"id": 0, "start": 1.0, "end": 2.0, "text": "hello", "words": []}]
+        voice = {"voice_filter": "default", "voice_filter_kept_seconds": {"default": 1.0, "lowered": 1.0}}
+        check = {"windows": {"sv": 4, "en": 4}, "decided_by": "captions", "opening": "sv"}
+        for subs, want in (({"subtitles": {"en-GB": [{}]}}, "en"), ({"automatic_captions": {"en-orig": [{}]}}, None)):
+            got = []
+            with mock.patch("yt_dlp.YoutubeDL", fake_ydl({**GOOD_INFO, "language": "en", **subs})), \
+                    mock.patch.object(wv, "probe", side_effect=lambda v, real=wv.probe: (real(v)[0], True, True,
+                                                                                         *real(v)[3:])), \
+                    mock.patch.object(wv, "transcribe", side_effect=lambda v, track=None: got.append(track) or (
+                        "cpu", "en", 0.4, seg, voice, [["en", 0.4], ["sv", 0.6]], check)):
+                code, out, err = run_main(LINK, "--library", str(fresh("track-to-pick")))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(got, [want], subs)
+            s = json.loads(out.strip().splitlines()[-1])
+            t = json.loads((Path(s["folder"]) / "01 transcript" / "transcript.json").read_text("utf-8"))
+            self.assertEqual((s["language_check"], t["language_check"]), (check, check))
 
     def test_transcribe_reports_no_language_when_no_segment_survives(self):
         class Info:
@@ -819,21 +837,93 @@ class PipelineTest(unittest.TestCase):
         got = self._transcribe_with([Seg()], Info)
         self.assertEqual(got[5][:wv.HEARD_SHOWN], [["en", 0.946], ["ru", 0.012], ["km", 0.008]])
 
-    def test_when_no_window_is_sure_the_language_the_transcript_is_in_comes_first(self):
-        """With no window over the threshold the model takes a vote (hr, sr, hr, sr gives hr) and its scores are the last
-        window's, where sr leads; the README names scores[0] as the transcript's language, so hr must come first."""
+    # the spoken language: the opening, windows spread across the speech, and a person's caption track
+    EN7_CY1 = [{"en": 0.9, "cy": 0.1}] * 7 + [{"en": 0.1, "cy": 0.9}]  # B (PY8MOhlqC4U): English all through
+    SV4_EN4 = [{"sv": 0.9, "en": 0.1}] * 4 + [{"en": 0.7, "sv": 0.3}] * 4  # Osika (rjSvJYrVY2k): sv 4, en 4 of 8
+
+    def test_windows_that_agree_decide_and_the_scores_are_their_averages_with_the_pick_first(self):
+        self.assertEqual(wv.pick_language("en", self.EN7_CY1),
+                         ("en", [["en", 0.8], ["cy", 0.2]], {"windows": {"en": 7, "cy": 1}, "decided_by": "windows",
+                                                            "opening": "en"}))
+
+    def test_windows_that_clearly_disagree_overrule_the_opening(self):
+        """B: the opening heard Welsh, the windows across the video hear English."""
+        language, scores, check = wv.pick_language("cy", self.EN7_CY1)
+        self.assertEqual((language, scores[0][0], check["decided_by"], check["opening"]), ("en", "en", "windows", "cy"))
+
+    def test_a_split_goes_to_a_persons_caption_track_in_one_of_the_two_languages(self):
+        """Osika: English spoken with a Swedish accent, half the windows heard as Swedish; a person typed English."""
+        self.assertEqual(wv.pick_language("sv", self.SV4_EN4, "en"),
+                         ("en", [["en", 0.4], ["sv", 0.6]], {"windows": {"sv": 4, "en": 4}, "decided_by": "captions",
+                                                            "opening": "sv"}))
+
+    def test_a_split_without_a_track_in_either_language_keeps_the_opening(self):
+        for track in (None, "de"):
+            language, scores, check = wv.pick_language("sv", self.SV4_EN4, track)
+            self.assertEqual((language, scores[0][0], check["decided_by"]), ("sv", "sv", "opening"), track)
+
+    def test_six_windows_of_eight_are_clear_and_five_are_not(self):
+        six = [{"en": 0.9, "sv": 0.1}] * 6 + [{"sv": 0.9, "en": 0.1}] * 2
+        self.assertEqual(wv.pick_language("sv", six, "sv")[0], "en", "6 of 8 overrule the opening and the track")
+        five = [{"en": 0.9, "sv": 0.1}] * 5 + [{"sv": 0.9, "en": 0.1}] * 3
+        self.assertEqual(wv.pick_language("en", five, "sv")[:1] + (wv.pick_language("en", five, "sv")[2]["decided_by"],),
+                         ("sv", "captions"))
+
+
+    def _transcribe_spread(self, opening, windows, track=None, speech_seconds=220):
+        """transcribe over speech_seconds of voice with a model whose opening call answers `opening` and whose spread
+        windows score `windows` in turn; returns (the result, {"opening": the opening call's options, "windows": each
+        window's length in samples, "transcribe": the transcription call's options})."""
+        seen = {"opening": [], "windows": [], "transcribe": []}
+
         class Info:
-            language, language_probability = "hr", 0.431
-            all_language_probs = [("sr", 0.62), ("hr", 0.33), ("bs", 0.04)]
+            language, language_probability = "xx", 1.0
 
         class Seg:
-            start, end, text, words = 0.0, 1.0, " zdravo ", []
-        got = self._transcribe_with([Seg()], Info)
-        self.assertEqual(got[1:3], ("hr", 0.431))
-        self.assertEqual(got[5], [["hr", 0.431], ["sr", 0.62], ["bs", 0.04]])
-        readme = self._readme(scores=got[5])
-        self.assertIn("uncertain between `hr` (0.431) and `sr` (0.620)", readme)
-        self.assertIn("written in its top choice, `hr`", readme)
+            start, end, text, words = 0.0, 1.0, " hi ", []
+
+        class Model:
+            def __init__(self, path, device, compute_type):
+                if device == "cuda":
+                    raise RuntimeError("no GPU in this test")
+
+            def detect_language(self, audio=None, **kw):
+                if kw.get("language_detection_segments", 1) > 1:
+                    seen["opening"].append(kw)
+                    return opening, 0.5, []
+                window = windows[len(seen["windows"]) % len(windows)]
+                seen["windows"].append(len(audio))
+                return max(window, key=window.get), max(window.values()), list(window.items())
+
+            def transcribe(self, audio, **kw):
+                seen["transcribe"].append(kw)
+                return iter([Seg()]), Info()
+        with mock.patch("faster_whisper.WhisperModel", Model), \
+                mock.patch("faster_whisper.vad.get_speech_timestamps",
+                           return_value=[{"start": 0, "end": speech_seconds * 16000}]), \
+                mock.patch.object(wv, "load_audio", return_value=np.zeros(16000 * 230, dtype=np.float32)), \
+                mock.patch.object(wv, "resolve_model_path", return_value="m"), mock.patch.object(wv, "log"):
+            got = wv.transcribe("x.mp4", track)
+        return got, seen
+
+    def test_the_transcript_is_written_in_the_picked_language_from_eight_windows_across_the_speech(self):
+        """B: the opening looks past an unsure first window (4 windows, 0.8) and still says cy; eight 30 s windows
+        spread over the speech hear en, and the transcript is written in en."""
+        got, seen = self._transcribe_spread("cy", [{"en": 0.9, "cy": 0.1}])
+        self.assertEqual(seen["opening"], [{"language_detection_segments": 4, "language_detection_threshold": 0.8}])
+        self.assertEqual(seen["windows"], [480000] * 8)
+        self.assertEqual(seen["transcribe"][0]["language"], "en")
+        self.assertEqual((got[1], got[2], got[5]), ("en", 0.9, [["en", 0.9], ["cy", 0.1]]))
+        self.assertEqual(got[6], {"windows": {"en": 8}, "decided_by": "windows", "opening": "cy"})
+
+    def test_speech_under_one_window_is_one_window(self):
+        got, seen = self._transcribe_spread("en", [{"en": 0.9}], speech_seconds=12)
+        self.assertEqual(seen["windows"], [12 * 16000])
+
+    def test_the_caption_track_given_to_transcribe_breaks_a_split(self):
+        """Osika through transcribe: windows that score sv and en alike, a person's track in en."""
+        got, seen = self._transcribe_spread("sv", [{"sv": 0.9, "en": 0.1}, {"en": 0.7, "sv": 0.3}], track="en")
+        self.assertEqual((seen["transcribe"][0]["language"], got[6]["decided_by"]), ("en", "captions"))
 
     def _transcribe_with_filter(self, kept_default, kept_lowered):
         """transcribe with the voice filter patched to keep the given seconds at threshold 0.5 and at the lower one;
@@ -850,6 +940,9 @@ class PipelineTest(unittest.TestCase):
             def __init__(self, path, device, compute_type):
                 if device == "cuda":
                     raise RuntimeError("no GPU in this test")
+
+            def detect_language(self, audio=None, **kw):
+                return "en", 0.9, [("en", 0.9), ("de", 0.05)]
 
             def transcribe(self, audio, **kw):
                 calls.append(kw)
@@ -879,20 +972,9 @@ class PipelineTest(unittest.TestCase):
         for k, low in ((10.0, 12.0), (0.0, 3.0), (0.0, 0.0)):
             got, calls = self._transcribe_with_filter(k, low)
             self.assertEqual(calls[0], {"word_timestamps": True, "vad_filter": True,
-                                        "language_detection_segments": wv.LANGUAGE_WINDOWS,
-                                        "language_detection_threshold": wv.LANGUAGE_SURE}, (k, low))
+                                        "language": "en" if k else None}, (k, low))
             self.assertEqual(got[4], {"voice_filter": "default",
                                       "voice_filter_kept_seconds": {"default": k, "lowered": low}})
-
-    def test_an_unsure_first_window_sends_the_model_on_to_later_windows_for_the_language(self):
-        """B (PY8MOhlqC4U), an English interview: its first 30 s scored cy 0.519 against en 0.473 and the whole
-        transcript came out in Welsh; with these settings the next window decides, en 0.936. The model only looks past
-        the first window when that window scores under the threshold, so both settings must reach the call, whichever
-        voice filter is used."""
-        for k, low in ((16.2, 146.5), (10.0, 12.0)):
-            _, calls = self._transcribe_with_filter(k, low)
-            self.assertEqual((calls[0].get("language_detection_segments"), calls[0].get("language_detection_threshold")),
-                             (4, 0.8), (k, low))
 
     # the leading text (brief: uploader transcript first, part B)
     CUES = [(0.0, 5.0, "line one"), (5.0, 10.0, "line two"), (20.0, 25.0, "line three")]
@@ -962,11 +1044,28 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(line(self.EN), "- Spoken language: `en`, detected by the speech model (score 0.950; next "
                                         "ru (0.010), km (0.008)); the transcript is in this language")
         self.assertEqual(line([["hr", 0.55], ["sr", 0.40], ["bs", 0.04]]),
-                         "- Spoken language: uncertain between `hr` (0.550) and `sr` (0.400), scored by the speech model "
-                         "from up to the first 2 minutes of speech; the transcript is written in its top choice, `hr`")
+                         "- Spoken language: uncertain between `hr` (0.550) and `sr` (0.400); the transcript is "
+                         "written in `hr`")
         self.assertTrue(line([["en", 0.4], ["de", 0.1], ["nl", 0.1]]).startswith(
             "- Spoken language: uncertain between `en` (0.400) and `de` (0.100)"))
         self.assertEqual(line([]), "- Spoken language: none, no speech found")
+
+    def test_the_readme_says_what_the_windows_heard_and_what_decided_the_language(self):
+        def line(scores, check):
+            readme = wv.build_readme({"title": "t", "channel": "c", "posted": None, "origin": LINK}, 30.0, "cpu", True,
+                                     False, True, None, 0.5, 5, False, {}, scores, language_check=check)
+            return next(x for x in readme.splitlines() if x.startswith("- Spoken language: "))
+        osika = wv.pick_language("sv", self.SV4_EN4, "en")
+        self.assertEqual(line(osika[1], osika[2]),
+                         "- Spoken language: uncertain between `en` (0.400) and `sv` (0.600); the transcript is written "
+                         "in `en`; scores averaged over 8 windows spread across the speech, whose top languages were "
+                         "sv 4, en 4: too close to call, so the person-written `en` captions decided")
+        b = wv.pick_language("cy", self.EN7_CY1)
+        self.assertTrue(line(b[1], b[2]).endswith("top languages were en 7, cy 1, overruling the opening's `cy`"))
+        agree = wv.pick_language("en", self.EN7_CY1)
+        self.assertTrue(line(agree[1], agree[2]).endswith("top languages were en 7, cy 1"))
+        split = wv.pick_language("sv", self.SV4_EN4)
+        self.assertTrue(line(split[1], split[2]).endswith("sv 4, en 4: too close to call, so the opening's `sv` stands"))
 
     def test_the_readmes_languages_table_lists_exactly_the_models_codes(self):
         from faster_whisper.tokenizer import _LANGUAGE_CODES
@@ -1104,17 +1203,17 @@ class PipelineTest(unittest.TestCase):
         keys = ("index_text", "voice_filter", "voice_filter_kept_seconds", "transcript_lines", "caption_lines",
                 "caption_language", "text_warning", "language_warning", "languages_heard")
         cases = (  # (source, site info, transcribe's result or None for no audio stream, the nine values)
-            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", "en", 0.9, seg, default, en),
+            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", "en", 0.9, seg, default, en, None),
              ("uploader", "default", default["voice_filter_kept_seconds"], 1, 1, "en", None, None, en)),
-            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", "de", 0.9, seg, default, de),
+            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", "de", 0.9, seg, default, de, None),
              ("transcript", "default", default["voice_filter_kept_seconds"], 1, 1, "en", None, heard_de, de)),
-            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", None, None, [], silent, []),
+            (LINK, {**GOOD_INFO, "language": "en", "subtitles": {"en": [{}]}}, ("cpu", None, None, [], silent, [], None),
              ("uploader", "default", silent["voice_filter_kept_seconds"], 0, 1, "en",
               "Warning: the uploader's transcript has 1 line to 00:00:02 and the tool's transcript has 0 lines to "
               "00:00:00; one may be partial.", None, [])),  # a person's track over an empty transcript
-            (SILENT, None, ("cpu", "en", 0.9, seg, lowered, en),
+            (SILENT, None, ("cpu", "en", 0.9, seg, lowered, en, None),
              ("transcript", "lowered", lowered["voice_filter_kept_seconds"], 1, 0, None, None, None, en)),
-            (SILENT, None, ("cpu", None, None, [], silent, []),
+            (SILENT, None, ("cpu", None, None, [], silent, [], None),
              ("none", "default", silent["voice_filter_kept_seconds"], 0, 0, None, None, None, [])),
             (STATIC, None, None, ("none", None, None, 0, 0, None, None, None, [])),
         )

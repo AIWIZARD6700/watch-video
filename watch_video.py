@@ -128,12 +128,17 @@ Assumptions (named here so nobody has to dig):
   tool's own warning names the type only, but yt-dlp's own "ERROR:" line may still print the site's message to stderr,
   as it does for the page and the captions.
 - Local files: folder is "YYYY-MM-DD <file stem> [<8-char sha256>]"; channel in the JSON is null.
-- Whisper language is auto-detected from the first 30 seconds of speech, or, when that window scores under
-  LANGUAGE_SURE, from the next window that reaches it, up to LANGUAGE_WINDOWS (2 minutes), and when none does, by the
-  model's vote across them, its scores then the last window's with the voted language put first; the whole
-  transcript is in that language
-  and reported with faster-whisper's language_probability; both are null when no speech was found. The three
-  top-scoring languages (all_language_probs) are kept as languages_heard, [] when no speech was found; the README
+- The spoken language is picked before transcription (pick_language) and the whole transcript is written in it. The
+  opening is faster-whisper's own choice from the first 30 seconds of speech, or, when that window scores under
+  LANGUAGE_SURE, from the next that reaches it, up to LANGUAGE_WINDOWS (2 minutes), else its vote across them. Then
+  SPREAD_WINDOWS 30 s windows spread evenly over the speech are scored one by one: when SPREAD_CLEAR of them put one
+  language first, that language is used, agreeing with the opening or overruling it; when they split, a person's
+  caption track (never an automatic one) in one of their two leading languages decides, else the opening stands.
+  Made for an English interview whose opening read as Welsh (PY8MOhlqC4U) and an English speaker with a Swedish accent
+  whose 8 windows split 4 to 4 (rjSvJYrVY2k, person-typed English captions). language_probability is the picked
+  language's average score over the windows, and both are null when no speech was found; the record of the check
+  (each window's top language counted, what decided, the opening) is kept as language_check. The three highest
+  average scores, the picked language first, are kept as languages_heard, [] when no speech was found; the README
   calls the language "uncertain between" two when the top score is under HEARD_MIN or the second is half the top or
   more. A language outside the model's 100 codes is named as the nearest one it knows. VAD filter on so
   silence/music gives an empty transcript. Before the model loads the voice filter is run at its default threshold
@@ -251,6 +256,7 @@ import threading
 import time
 import weakref
 from bisect import bisect_left
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse, urlunparse
@@ -293,6 +299,11 @@ HEARD_MIN = 0.5  # a top language score under this, or a second score of half th
 # up to LANGUAGE_WINDOWS; 0.8 and 4 are a guess measured on one video only (PY8MOhlqC4U: cy 0.519, then en 0.936)
 LANGUAGE_WINDOWS = 4
 LANGUAGE_SURE = 0.8
+# the language check across the video (module notes); guesses measured on four videos only (PY8MOhlqC4U en 46 of 47
+# windows of 30 s, rjSvJYrVY2k sv 4 en 4 of 8 spread, bjrmYsFae_g en 8 of 8, an rt.rs clip hr 8 of 8)
+SPREAD_WINDOWS = 8  # 30 s windows spread evenly over the speech, each scored on its own
+SPREAD_CLEAR = 0.75  # the windows decide when this share of them put one language first; under it they are split
+WINDOW_SAMPLES = 30 * 16000  # one language window: 30 s at the 16 kHz the speech model reads
 LANGUAGE_MATCH_FLOOR = 0.2  # a person's track leads when the model scores its language at least this; a guess
 HEARD_SHOWN = 3  # languages_heard: this many top-scoring languages, with their scores
 LOWERED_NOTE = ("transcribed with the voice filter lowered, because at its default it kept little of what the lower "
@@ -1115,27 +1126,46 @@ def resolve_model_path():
         return download_model(MODEL_NAME)
 
 
-def voice_kept(audio, threshold=None):
-    """Seconds of the audio the voice filter keeps, at the model call's own options or at the given threshold."""
-    from faster_whisper import vad
-    opts = vad.VadOptions() if threshold is None else vad.VadOptions(threshold=threshold)
-    return round(sum(c["end"] - c["start"] for c in vad.get_speech_timestamps(audio, opts)) / 16000, 3)
+def pick_language(opening, windows, track=None):
+    """(language, scores, check) from the opening's choice, each spread window's scores ({code: score}) and a person's
+    caption track's language. The windows decide when SPREAD_CLEAR of them put one language first; when they split,
+    a person's track in one of their two leading languages decides, else the opening stands. scores are each language's
+    average over the windows, [[code, score]], the picked language first and the rest highest first."""
+    tops = Counter(max(w, key=w.get) for w in windows)
+    leader, n = tops.most_common(1)[0]
+    if n / len(windows) >= SPREAD_CLEAR:
+        language, decided_by = leader, "windows"
+    elif track in dict(tops.most_common(2)):
+        language, decided_by = track, "captions"
+    else:
+        language, decided_by = opening, "opening"
+    codes = {c for w in windows for c in w}
+    avg = sorted(([c, round(sum(w.get(c, 0) for w in windows) / len(windows), 3)] for c in codes), key=lambda s: -s[1])
+    scores = [s for s in avg if s[0] == language] + [s for s in avg if s[0] != language]
+    return language, scores, {"windows": dict(tops.most_common()), "decided_by": decided_by, "opening": opening}
 
 
-def transcribe(media):
-    """Returns (device, language, language_probability, segments, voice, scores); the language is None when no speech
-    was found; voice is {"voice_filter": "default" or "lowered", "voice_filter_kept_seconds": {"default", "lowered"}};
-    scores is every language the model scored, [[code, score]] highest first, [] when no speech was found.
-    GPU first, CPU if the GPU path fails."""
+def transcribe(media, track=None):
+    """Returns (device, language, language_probability, segments, voice, scores, language_check); the language is None
+    when no speech was found; voice is {"voice_filter": "default" or "lowered", "voice_filter_kept_seconds": {"default",
+    "lowered"}}; scores is every language the model scored, [[code, score]], the transcript's language first, [] when
+    no speech was found; language_check is pick_language's record, None when no speech was found. track is a person's
+    caption track's language, which breaks a split. GPU first, CPU if the GPU path fails."""
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     add_cuda_dlls()
     from faster_whisper import WhisperModel
     audio = load_audio(media)
     try:
-        k, low = voice_kept(audio), voice_kept(audio, LOW_VAD_THRESHOLD)  # once, before the model loads
+        from faster_whisper import vad
+        default = vad.VadOptions().threshold  # the model call's own threshold
+        chunks = {t: vad.get_speech_timestamps(audio, vad.VadOptions(threshold=t)) for t in (default, LOW_VAD_THRESHOLD)}
     except Exception as e:  # noqa: BLE001 - one plain line instead of the last-resort handler
         raise WatchError(f"the voice filter could not run: {type(e).__name__}: {e}")
+    k, low = (round(sum(c["end"] - c["start"] for c in chunks[t]) / 16000, 3) for t in (default, LOW_VAD_THRESHOLD))
     lowered = k > 0 and low > VAD_RATIO * k
+    # the speech the model call's own filter keeps, for the language check
+    kept = chunks[LOW_VAD_THRESHOLD if lowered else default]
+    speech = np.concatenate([audio[c["start"]:c["end"]] for c in kept]) if kept else None
     filter_opts = {"vad_parameters": {"threshold": LOW_VAD_THRESHOLD}} if lowered else {}
     voice = {"voice_filter": "lowered" if lowered else "default",
              "voice_filter_kept_seconds": {"default": k, "lowered": low}}
@@ -1145,12 +1175,21 @@ def transcribe(media):
         model_path = resolve_model_path()
     except Exception as e:  # noqa: BLE001
         raise WatchError(f"Whisper model unavailable: {e}")
+    language = scores = check = None
     for device, ctype in (("cuda", "float16"), ("cpu", "int8")):
         try:
             model = WhisperModel(model_path, device=device, compute_type=ctype)
-            segs, info = model.transcribe(audio, word_timestamps=True, vad_filter=True,
-                                          language_detection_segments=LANGUAGE_WINDOWS,
-                                          language_detection_threshold=LANGUAGE_SURE, **filter_opts)
+            if speech is not None:
+                opening = model.detect_language(speech, language_detection_segments=LANGUAGE_WINDOWS,
+                                                language_detection_threshold=LANGUAGE_SURE)[0]
+                last = max(0, len(speech) - WINDOW_SAMPLES)
+                # shortcut: under about 60 s of speech the windows overlap, so they are not 8 separate looks
+                starts = sorted({round(i * last / (SPREAD_WINDOWS - 1)) for i in range(SPREAD_WINDOWS)})
+                windows = [dict(model.detect_language(speech[s:s + WINDOW_SAMPLES])[2]) for s in starts]
+                language, scores, check = pick_language(opening, windows, track)
+                speech = None  # the pick holds if the CPU takes over; the copy of the speech is not kept beside audio
+            segs, info = model.transcribe(audio, language=language, word_timestamps=True, vad_filter=True,
+                                          **filter_opts)
             out = []
             for s in segs:  # the generator does the real work, so failures surface here
                 text = one_line(s.text)  # one line: no break inside a segment can forge a line of transcript.txt
@@ -1160,14 +1199,13 @@ def transcribe(media):
                             "words": [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word.strip()}
                                       for w in (s.words or [])]})
             if not out:  # Whisper names a language even for silence or music
-                return device, None, None, out, voice, []
+                return device, None, None, out, voice, [], None
+            if check:
+                return device, language, scores[0][1], out, voice, scores, check
+            # the filter kept no speech for the check, yet the model wrote lines: its own choice from its own scores
             probs = getattr(info, "all_language_probs", None) or [(info.language, info.language_probability)]
             scores = [[code, round(p, 3)] for code, p in sorted(probs, key=lambda c: -c[1]) if lang_code(code)]
-            if scores and scores[0][0] != info.language:  # no window was sure: the model voted, but its scores are the
-                # last window's; the transcript's language goes first so the README never names another
-                scores = ([[info.language, round(info.language_probability, 3)]]
-                          + [s for s in scores if s[0] != info.language])
-            return device, info.language, round(info.language_probability, 3), out, voice, scores
+            return device, info.language, round(info.language_probability, 3), out, voice, scores, None
         except Exception as e:  # noqa: BLE001 - any GPU failure must fall through to CPU
             log(f"transcription on {device} failed: {type(e).__name__}: {e}")
             if device == "cpu":
@@ -1908,18 +1946,29 @@ def leading_text(captions, scores=()):
                           f"The track does not lead."), score
 
 
-def heard_line(scores):
-    """The README's spoken-language line: what the speech model heard, with its scores, and never one language named
-    as fact when the scores do not support it."""
+def heard_line(scores, check=None):
+    """The README's spoken-language line: what the speech model heard, with its scores, never one language named as
+    fact when the scores do not support it, and, with pick_language's check, what the windows heard and what decided."""
     if not scores:
         return "none, no speech found"
     (top, p), rest = scores[0], scores[1:HEARD_SHOWN]
     if p < HEARD_MIN or (rest and rest[0][1] >= p / 2):
         between = f"`{top}` ({p:.3f}) and `{rest[0][0]}` ({rest[0][1]:.3f})" if rest else f"`{top}` ({p:.3f}) and others"
-        return (f"uncertain between {between}, scored by the speech model from up to the first 2 minutes of speech; the "
-                f"transcript is written in its top choice, `{top}`")
-    nxt = f"; next {scored(rest)}" if rest else ""
-    return f"`{top}`, detected by the speech model (score {p:.3f}{nxt}); the transcript is in this language"
+        line = f"uncertain between {between}; the transcript is written in `{top}`"
+    else:
+        nxt = f"; next {scored(rest)}" if rest else ""
+        line = f"`{top}`, detected by the speech model (score {p:.3f}{nxt}); the transcript is in this language"
+    if not check:
+        return line
+    counts = ", ".join(f"{c} {n}" for c, n in check["windows"].items())
+    n = sum(check["windows"].values())
+    line += (f"; scores averaged over {n} window{'s' if n > 1 else ''} spread across the speech, whose top "
+             f"languages were {counts}")
+    if check["decided_by"] == "captions":
+        return line + f": too close to call, so the person-written `{top}` captions decided"
+    if check["decided_by"] == "opening":
+        return line + f": too close to call, so the opening's `{top}` stands"
+    return line + (f", overruling the opening's `{check['opening']}`" if check["opening"] != top else "")
 
 
 def text_warning(captions, segments):
@@ -1968,8 +2017,9 @@ def caption_note(captions, youtube, scores=()):
 
 def build_readme(meta, duration, device, has_audio, fallback, has_speech, captions, interval, n_frames, source_kept,
                  by_kind, scores=(), voice=None, warning=None, estimate=None, every=None, every_exists=False,
-                 stretches=()):
-    """scores: transcribe's language scores; voice: its voice-filter record (None with no audio stream); warning:
+                 stretches=(), language_check=None):
+    """scores: transcribe's language scores; language_check: its pick_language record; voice: its voice-filter record
+    (None with no audio stream); warning:
     text_warning's sentence; estimate: every_frame_estimate's figures (None with no frame rate); every: this run's
     every-frame counts (None on a normal run); every_exists: the video folder already holds an every-frame capture;
     stretches: the names of the stretch folders it holds. The site's title and channel are escaped for Markdown."""
@@ -2059,7 +2109,7 @@ def build_readme(meta, duration, device, has_audio, fallback, has_speech, captio
 - Date pulled: {date.today().isoformat()}{counts}
 {transcript_line}
 - Speech found: {speech_line}
-- Spoken language: {heard_line(scores)}
+- Spoken language: {heard_line(scores, language_check)}
 - Leading text: {leading}{warnings}
 - Frames kept: {n_frames} (sampling interval {interval:g} s plus scene changes, near-identical pictures collapsed)
 - Frames by kind: {kinds}{every_line}
@@ -2435,16 +2485,18 @@ def process(args, library, fallback, tmp, origin=None, position=None, reuse=None
             d.mkdir()
         if has_audio:
             log("transcribing")
-            device, language, probability, segments, voice, scores = transcribe(video)
+            track = primary(captions["language"]) if captions and captions["kind"] != "auto" else None
+            device, language, probability, segments, voice, scores, language_check = transcribe(video, track)
             transcript = {"transcribed": True, "model": MODEL_NAME, "device": device, "language": language,
-                          "language_probability": probability, "languages_heard": scores[:HEARD_SHOWN], **voice}
+                          "language_probability": probability, "languages_heard": scores[:HEARD_SHOWN],
+                          "language_check": language_check, **voice}
             if voice["voice_filter"] == "lowered":
                 transcript["note"] = LOWERED_NOTE
         else:
-            device, language, probability, segments, scores = None, None, None, [], []
+            device, language, probability, segments, scores, language_check = None, None, None, [], [], None
             voice = {"voice_filter": None, "voice_filter_kept_seconds": None}
             transcript = {"transcribed": False, "model": None, "device": None, "language": None,
-                          "language_probability": None, "languages_heard": [], **voice,
+                          "language_probability": None, "languages_heard": [], "language_check": None, **voice,
                           "note": "not transcribed (no audio stream)"}
         has_speech = bool(segments)
         lead, language_warning, _ = leading_text(captions, scores)
@@ -2502,7 +2554,8 @@ def process(args, library, fallback, tmp, origin=None, position=None, reuse=None
                                                         (folder / EVERY_SWAP[0]).is_dir(),
                                                         sorted(d.name for d in folder.glob(f"{STRETCH_DIR}*")
                                                                if STRETCH_NAME_RE.fullmatch(d.name)
-                                                               and (d / "stretch.json").is_file())))
+                                                               and (d / "stretch.json").is_file()),
+                                                        language_check))
         publish(stage, folder, SWAP + EVERY_SWAP if every else SWAP)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
@@ -2515,7 +2568,7 @@ def process(args, library, fallback, tmp, origin=None, position=None, reuse=None
             "frames_dropped_as_duplicates": len(cands) - len(frames), "frames_by_kind": by_kind,
             "thinned_stretches": sum(1 for s in stretches if s["dropped_sheets"]), "has_speech": has_speech,
             "language": language, "language_probability": probability, "languages_heard": scores[:HEARD_SHOWN],
-            "captions_found": bool(captions),
+            "language_check": language_check, "captions_found": bool(captions),
             "description_chars": len(description), "chapters": len(chapters),
             "view_count": meta.get("view_count"), "like_count": meta.get("like_count"), "tags": len(tags),
             "comments": len(comments), "pinned_comment": bool(comments and comments[0]["pinned"]),
