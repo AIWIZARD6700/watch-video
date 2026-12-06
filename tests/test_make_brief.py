@@ -1195,7 +1195,8 @@ class MakeBriefTest(unittest.TestCase):
         code, out, err, copies = self.made(book)
         self.assertEqual(code, 0, err)
         pdf = book.with_suffix(".pdf")
-        w, h = Image.open(self.dir / "pictures" / PICTURE).size
+        with Image.open(self.dir / "pictures" / PICTURE) as im:
+            w, h = im.size
         cuts = [(w // 2, h * 3 // 4), (w * 3 // 10, h // 5), (w * 2 // 5, h // 2), (w * 2 // 5, h // 2)]
         # B3: the crop's share of the frame width times 10 in, at most 5.3 in wide and 3.4 in tall, 2.5 in in a pair
         want = [min(5.0, 5.3, 3.4 * cuts[0][0] / cuts[0][1]), min(3.0, 5.3, 3.4 * cuts[1][0] / cuts[1][1]), 2.5, 2.5]
@@ -1369,7 +1370,8 @@ class MakeBriefTest(unittest.TestCase):
                 shutil.rmtree(self.dir / "chapters", ignore_errors=True)
                 book = self.book({"01.html": chapter_body("01").replace(PICTURE.replace(" ", "%20"), name)})
                 self.refuses(book, f"error: chapters\\01.html: the picture '{name}' cannot be read as a JPEG or PNG")
-        w, h = Image.open(self.dir / "pictures" / PICTURE).size
+        with Image.open(self.dir / "pictures" / PICTURE) as im:
+            w, h = im.size
         for limit, why in ((w * h - 1, "a warning"), (w * h // 3, "an error")):  # Pillow warns past its limit, errs past twice
             with self.subTest(why), mock.patch.object(Image, "MAX_IMAGE_PIXELS", limit):
                 shutil.rmtree(self.dir / "chapters", ignore_errors=True)

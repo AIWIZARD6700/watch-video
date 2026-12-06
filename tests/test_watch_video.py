@@ -1861,7 +1861,10 @@ class PickerTest(unittest.TestCase):
     def test_dropped_frames_go_on_numbered_sheets_of_at_most_20_tiles(self):
         with tempfile.TemporaryDirectory() as td:
             kept, stretches, sheets = pick_timed({"p": noise(1)}, ["p"] * 30, 0.5, td)  # keeps 0 and 10 s, drops 28
-            sizes = [Image.open(Path(td) / "d" / name).size for name in sheets]
+            sizes = []
+            for name in sheets:
+                with Image.open(Path(td) / "d" / name) as im:
+                    sizes.append(im.size)
         self.assertEqual(sheets, ["00h00m00s000 people 1.jpg", "00h00m00s000 people 2.jpg"])
         self.assertEqual(stretches[0]["dropped_sheets"], sheets)
         self.assertEqual(sizes, [(6 * 240, 4 * 135), (4 * 240, 2 * 135)], "20 tiles in 6 columns, then the other 8")
@@ -2349,11 +2352,12 @@ class GuardRuleTest(unittest.TestCase):
 
     def test_the_guard_takes_every_patch_back(self):
         from yt_dlp.downloader.external import ExternalFD
+        from yt_dlp.downloader.fragment import FragmentFD
         from yt_dlp.downloader.rtmp import RtmpFD
         from yt_dlp.extractor.common import InfoExtractor
         ydl = sys.modules["yt_dlp.YoutubeDL"].YoutubeDL
         names = [(http.client.HTTPConnection, "connect"), (http.client.HTTPSConnection, "connect"),
-                 (ExternalFD, "real_download"), (RtmpFD, "real_download"), (InfoExtractor, "raise_login_required"),
+                 (FragmentFD, "_prepare_frag_download"), (ExternalFD, "real_download"), (RtmpFD, "real_download"), (InfoExtractor, "raise_login_required"),
                  (InfoExtractor, "report_drm"), (ydl, "raise_no_formats")]
         before = [obj.__dict__[name] for obj, name in names]
         with self.assertRaises(RuntimeError), wv.guarded(yt_dlp):
@@ -2760,6 +2764,23 @@ class AnySiteTest(unittest.TestCase):
         self.assertRegex(err.strip().splitlines()[-1], r"^error: refused a connection to 127\.0\.0\.2")
         self.assertEqual(out, "")
         self.assertEqual(list(lib.iterdir()), [])
+        self.assertEqual(temp_leftovers() - before, set())
+
+    def test_a_run_refused_after_the_download_began_leaves_no_temp_folder(self):
+        # refused at the AES key hop, after yt-dlp opened video.mp4.part, which it leaves open on a failure; an open
+        # file stops a Windows rmtree, so main kept a temp folder holding the partial video
+        other = self.site("127.0.0.2", {"/key": (200, {}, b"k" * 16)})
+        routes = {}
+        site = self.site("127.0.0.1", routes)
+        routes.update(self.aes_routes(site, f"{other.base}/key"))
+        lib = fresh("anysite-main-mid-download")
+        before = temp_leftovers()
+        with permitted():
+            code, out, err = run_main(f"{site.base}/aes.m3u8", "--library", str(lib))
+        self.assertEqual(code, 1)
+        self.assertNotIn("could not delete the temporary folder", err)
+        self.assertRegex(err.strip().splitlines()[-1], r"^error: refused a connection to 127\.0\.0\.2")
+        self.assertEqual(other.hits, [], "the key server was never reached")
         self.assertEqual(temp_leftovers() - before, set())
 
 

@@ -858,6 +858,7 @@ def guarded(yt_dlp):
     """Run the block with the Guard in force, and every patch it needs taken back afterwards."""
     global _guard, _audit_installed
     from yt_dlp.downloader.external import ExternalFD
+    from yt_dlp.downloader.fragment import FragmentFD
     from yt_dlp.downloader.rtmp import RtmpFD
     from yt_dlp.extractor.common import InfoExtractor
     from yt_dlp.networking.common import _REQUEST_HANDLERS
@@ -881,8 +882,17 @@ def guarded(yt_dlp):
 
     def no_program(fd, filename, info_dict):  # a plain function, so it binds to the downloader like the original
         return g.no_program(fd, filename, info_dict)
+
+    # yt-dlp leaves a fragment download's .part writer open when the download fails (a refusal, an error), and an
+    # open file stops the caller deleting its temp folder on Windows; each is closed as the guard ends
+    writers, prepare = [], FragmentFD._prepare_frag_download
+
+    def keeping_writer(fd, ctx):
+        prepare(fd, ctx)
+        writers.append(ctx["dest_stream"])
     patches = [(http.client.HTTPConnection, "connect", _http_connect),
                (http.client.HTTPSConnection, "connect", _https_connect),
+               (FragmentFD, "_prepare_frag_download", keeping_writer),
                (ExternalFD, "real_download", no_program), (RtmpFD, "real_download", no_program),
                (InfoExtractor, "raise_login_required", noting("login", InfoExtractor.raise_login_required)),
                (InfoExtractor, "report_drm", noting("drm", InfoExtractor.report_drm)),
@@ -905,6 +915,9 @@ def guarded(yt_dlp):
         _guard = None
         for obj, name, old in saved:
             setattr(obj, name, old)
+        for w in writers:  # closed already after a finished download; the partial file of a failed one is discarded
+            with contextlib.suppress(OSError):
+                w.close()
 
 
 def refusal_for(info):
