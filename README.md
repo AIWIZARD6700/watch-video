@@ -340,7 +340,7 @@ One machine, one agent, one brief. Paste the matching brief to the agent on that
 ### Brief for Claude
 
 ```text
-Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and
+Clone https://github.com/kortexdigitallabs/watch-video into `C:\Tools\watch-video`. Read `README.md` and
 `setup.ps1` before running anything, and tell me what setup will change on this machine. Then
 explain the learning folder to me in plain words from the README section "The learning folder":
 what it is for, the files and folders setup makes in it, and that setup never overwrites a file
@@ -365,7 +365,7 @@ happened.
 ### Brief for Codex
 
 ```text
-Clone https://github.com/AIWIZARD6700/watch-video into `C:\Tools\watch-video`. Read `README.md` and
+Clone https://github.com/kortexdigitallabs/watch-video into `C:\Tools\watch-video`. Read `README.md` and
 `setup.ps1` before running anything, and tell me what setup will change on this machine. Then
 explain the learning folder to me in plain words from the README section "The learning folder":
 what it is for, the files and folders setup makes in it, and that setup never overwrites a file
@@ -404,7 +404,7 @@ It costs nothing until your instruction files pass 32 KiB; past that, Codex load
 
 If the machine has no git, get the files through the browser:
 
-1. Open https://github.com/AIWIZARD6700/watch-video, choose **Code**, then **Download ZIP**.
+1. Open https://github.com/kortexdigitallabs/watch-video, choose **Code**, then **Download ZIP**.
 2. Unzip it and rename the folder so the path is `C:\Tools\watch-video` (the ZIP unpacks as `watch-video-main`). Unzip it anywhere except the Temp folder: the tool clears old folders there whose names start with `watch-video-`.
 3. Paste this brief (use `-Agent codex` on the Codex machine):
 
