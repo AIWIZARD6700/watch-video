@@ -2132,9 +2132,9 @@ def build_readme(meta, duration, device, has_audio, fallback, has_speech, captio
 - Frames kept: {n_frames} (sampling interval {interval:g} s plus scene changes, near-identical pictures collapsed)
 - Frames by kind: {kinds}{every_line}
 - Known limit: paper or a whiteboard filmed by a camera, a caption or text overlay over a camera picture, a still
-  photo or B-roll slide with text, and a held object covering less than about a third of the picture all read as
-  people, which keeps only a frame every {PEOPLE_CADENCE:g} s plus cuts and large held objects; what they showed between
-  kept frames is only on the dropped-frame sheets.
+  photo or B-roll slide with text, a screen shown side by side with a camera picture, and a held object covering
+  less than about a third of the picture all read as people, which keeps only a frame every {PEOPLE_CADENCE:g} s plus
+  cuts and large held objects; what they showed between kept frames is only on the dropped-frame sheets.
 {path_note}
 ## What each part holds
 
