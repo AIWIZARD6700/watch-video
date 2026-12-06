@@ -487,6 +487,28 @@ class MakeBriefTest(unittest.TestCase):
         self.assertEqual(err, "error: Word cannot read the picture broken.jpg; replace it with a JPEG or PNG\n")
         self.assertFalse(page.with_suffix(".docx").exists())
 
+    def test_a_frame_with_a_comment_and_no_jfif_header_goes_into_the_word_file(self):
+        # ffmpeg writes some frames as SOI, then a comment ("Lavc..."), with no JFIF header; python-docx refuses those
+        plain = (self.dir / "pictures" / PICTURE).read_bytes()
+        self.assertEqual(plain[2:4], b"\xff\xe0")  # Pillow's JFIF header, cut out below
+        frame = b"\xff\xd8\xff\xfe\x00\x0fLavc63.1.101\x00" + plain[4 + int.from_bytes(plain[4:6], "big"):]
+        (self.dir / "pictures" / "V1 00h01m01s000.jpg").write_bytes(frame)
+        from docx.image.exceptions import UnrecognizedImageError
+        with self.assertRaises(UnrecognizedImageError):  # the fixture really is a frame python-docx refuses
+            Document().add_picture(str(self.dir / "pictures" / "V1 00h01m01s000.jpg"))
+        page = self.page('<p>x</p><img src="pictures/V1%2000h01m01s000.jpg">')
+        code, out, err = run_main(page, "--docx")
+        self.assertEqual((code, err), (0, ""))
+        doc = Document(page.with_suffix(".docx"))
+        self.assertEqual(len(doc.inline_shapes), 1)
+        self.assertEqual((self.dir / "pictures" / "V1 00h01m01s000.jpg").read_bytes(), frame)  # the frame is left as it was
+        same = self.page(f'<p>x</p><img src="pictures/{PICTURE.replace(" ", "%20")}">', name="the same with JFIF.html")
+        self.assertEqual(run_main(same, "--docx")[0], 0)
+        twin = Document(same.with_suffix(".docx"))
+        self.assertEqual(len(doc.paragraphs), len(twin.paragraphs))  # no stray empty paragraph
+        self.assertEqual((doc.inline_shapes[0].width, doc.inline_shapes[0].height),
+                         (twin.inline_shapes[0].width, twin.inline_shapes[0].height))  # read as the same picture
+
     def edge_or_skip(self):
         if mb.find_edge() is None:
             self.skipTest("Microsoft Edge is not installed on this machine, so the PDF cannot be made here")

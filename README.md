@@ -25,7 +25,7 @@ The tool runs on your own machine and sends no audio, frame or text to any servi
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
 | `make_brief.py` | Turns the agent's brief page into the file a reader gets: a PDF (printed by Microsoft Edge) or a Word document. With `--book` it joins a playlist's chapters into one book PDF. |
-| `tests\` | 264 tests for the tool, run against five small generated test files that ship with them (four videos and one audio-only file), 50 for `make_brief.py`, and 13 for `setup.ps1`. |
+| `tests\` | 275 tests for the tool, run against five small generated test files that ship with them (four videos and one audio-only file), 56 for `make_brief.py`, and 13 for `setup.ps1`. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
@@ -126,7 +126,7 @@ The tool does not keep every frame. It takes a frame at the sample rate and at e
 
 **Dropped frames.** Dropped frames from `people` and `content_with_presenter` stretches go on contact sheets in `06 dropped frames`, 20 tiles to a sheet. A stretch with more than 20 dropped frames gets numbered sheets. The index links each sheet from its stretch. Duplicates from a plain `content` stretch have no sheet. They are dropped and counted in the summary, and no sheet shows them.
 
-**What is proven.** The people and presenter rules were checked state by state on one real video at the 0.5 second rate, and have since been run and read by eye on videos at the 2 and 5 second rates, the longest 2 hours 2 minutes. A normal pass at the 1 second rate, a whiteboard, a drawing-heavy video, and objects held up to the camera other than the one book in the 0.5 second video are not yet checked. See [Limits to know](#limits-to-know).
+**What is proven.** The people and presenter rules were checked state by state on one real video at the 0.5 second rate, and have since been run and read by eye on videos at the 2 and 5 second rates, the longest 2 hours 2 minutes. A normal pass at the 1 second rate, a physical whiteboard, a drawing-heavy video and other objects held up to the camera have each been run once and counted against a stretch at 4 frames a second, not state by state. See [Limits to know](#limits-to-know).
 
 ## How the agent reads it
 
@@ -437,7 +437,7 @@ A ZIP is a snapshot. To get a later fix, download it again, unzip over the same 
 
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. `-Pointer` adds the line described above, and needs `-LearningDir` and an agent. `-SkipInstall` writes the skill and the folders without looking for or installing Python, ffmpeg or the packages; the setup tests use it, and the tool cannot run until setup has run once without it. Running setup again is safe; pass the same `-Agent`, `-LearningDir` and `-Pointer` as before, because a run without `-LearningDir` sets the skill's knowledge home line back to none set while the pointer in your instruction file still names the craft index.
 
-A passing test run of the tool ends with `Ran 264 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped. The brief script's run ends with `Ran 50 tests` and `OK` (its seventeen tests that run Microsoft Edge are skipped, and say why, on a machine without it). Setup's own tests, `tests\test_setup.py`, run setup with `-SkipInstall` and temporary folders, never your agent folders, and end with `Ran 13 tests` and `OK`.
+A passing test run of the tool ends with `Ran 275 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped. The brief script's run ends with `Ran 56 tests` and `OK` (its seventeen tests that run Microsoft Edge are skipped, and say why, on a machine without it). Setup's own tests, `tests\test_setup.py`, run setup with `-SkipInstall` and temporary folders, never your agent folders, and end with `Ran 13 tests` and `OK`.
 
 ## Use
 
@@ -476,12 +476,12 @@ After any change to `watch_video.py`, run the tests before using it again.
 - A network that answers public names with private addresses (some proxies, DNS filters and company networks) is refused, because the tool cannot tell that from a page steering it into your network.
 - At most 6 hours long, 4 GB downloaded and 60 minutes to fetch, a page that is still arriving included. yt-dlp reads a web page, and any compressed response, whole into memory.
 - No logins: sites behind a login, paywalled and DRM-protected videos are out. Some sites block automated download and fail with the site's own error.
-- Checked state by state against what was on screen on one real screen recording with a presenter, at the 0.5 second rate. Run and read by eye since, with every sheet and dropped-frame sheet opened but no state-by-state count: three videos over an hour at the 5 second rate, a 44:46 two-person conversation at the 2 second rate, six two-person interviews, and four playlists. Not yet checked: a normal pass at the 1 second rate on a 15 to 30 minute video, a physical whiteboard, a drawing-heavy video, and objects held up to the camera other than the one book in the 0.5 second video.
+- Checked state by state against what was on screen on one real screen recording with a presenter, at the 0.5 second rate. Run and read by eye since, with every sheet and dropped-frame sheet opened but no state-by-state count: three videos over an hour at the 5 second rate, a 44:46 two-person conversation at the 2 second rate, six two-person interviews, and four playlists. Run on Codex on 2026-12-05, each with a 60-second stretch at 4 frames a second beside it, counting the moments the stretch shows and no kept frame does: a normal pass at the 1 second rate on a 15 to 30 minute video (13), a physical whiteboard (60, mostly half-written strokes whose finished line is on a later kept frame), a drawing-heavy video (29) and objects held up to the camera (6). Those counts were made by the agent that ran them, not checked state by state.
 - A caption, a whiteboard or a small held object over a talking head can be missed by the kept frames. Frames dropped from a people or presenter stretch are on their own contact sheets; duplicates dropped from a plain screen stretch are only counted.
 - Every frame (`--every-frame`) is captured only when the library drive would keep 10 GB free, and stops under 5 GB. A run killed during it leaves its working folder (`.watch-video-stage-<number>` in the library), which may be large, until a later run deletes it after 3 hours.
 - A stretch (`--stretch START END --rate R`) captures one part of a video into its own `09 stretch ...` folder, at a rate or every frame, under the same disk guards. It needs the folder a normal run made, and it fetches a link again but transcribes nothing again. Its kept frames go on sheets of 15 tiles of 480x270 in 5 columns, each time in a strip under its picture; the disk check counts every sheet at its full size, a rough estimate that is high for ordinary footage (sheets of very busy pictures can pass it). Its capture still decodes the video from its start, so a late stretch takes longer than an early one; the capture's seconds are `capture_seconds` in its `stretch.json` and the summary. A run whose deepest path would pass 259 characters is refused before anything is downloaded.
-- The Codex skill is the same text as the Claude one and is less proven in practice.
-- The pointer line goes at the end of the instruction file; on Codex, raise the instruction size limit as "What `-Pointer` writes" explains. Whether a later session follows it is proven only by the first real session after it is installed.
+- The Codex skill is the same text as the Claude one. On 2026-12-05 Codex ran it end to end in fresh chats: briefs for each purpose, voice, depth and format (two videos in one brief, a Markdown brief translated from Spanish, a Word-only overview translated from Hindi, a teaching packet in PDF and Word), a playlist book, and a model-learning ledger through to an approved decision. It made every file the skill asks for, and at times left out the steps that are only messages to you, such as the report before reading.
+- The pointer line goes at the end of the instruction file; on Codex, raise the instruction size limit as "What `-Pointer` writes" explains. On 2026-12-05 a fresh Codex session read the pointer at the end of a large instruction file and read the craft index before its work.
 - Downloading from YouTube is restricted by YouTube's terms, and many other sites have terms of their own. This tool is for private study: it keeps the video file only for the length of the run and the tool itself sends nothing anywhere.
 
 The full list is in the header of `watch_video.py` and in Part 4 of `docs\BUILD-OUTLINE.md`.
@@ -524,6 +524,7 @@ These are the 100 language codes the model knows (Serbian, Croatian and Bosnian 
 
 ## What changed, and when
 
+- 2026-12-05: A Word brief takes the tool's own frames when ffmpeg wrote them with a comment and no JFIF header; before, Word refused them.
 - 2026-12-04: After a run whose purpose includes the agent, it holds a learning conversation on what the video changes in how you work with AI, keeps it as a note, and, when you are learning too, makes a brief after it.
 - 2026-12-03: A name card on screen sets who is speaking in a playlist chapter.
 - 2026-12-03: The who-is-speaking paragraph is left out of a chapter's word count.

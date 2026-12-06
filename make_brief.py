@@ -138,7 +138,8 @@ Assumptions (named here so nobody has to dig):
   its text with its address after it in brackets, never as a link Word would follow; a link that is not http or
   https keeps only its text. Characters XML cannot hold are removed. A paragraph whose own or inherited dir is rtl is
   marked right to left (w:bidi on the paragraph, w:rtl on its runs). Pictures are scaled down to the text width,
-  never up; a picture Word cannot read is refused with its name.
+  never up; a JPEG with no JFIF or Exif header (ffmpeg writes some frames with only a comment) gets a JFIF header in
+  memory, the file left as it is; a picture Word still cannot read is refused with its name.
 - Known limits of the Word file: numbered lists are numbered as text ("1. "), because Word's own numbering runs on
   across separate lists; a picture inside a table is left out with a warning; a table inside a table is flattened
   into its cell; a paragraph inside a list item starts a plain paragraph; CSS styling is not carried over.
@@ -146,6 +147,7 @@ Assumptions (named here so nobody has to dig):
 import argparse
 import bisect
 import html
+import io
 import os
 import re
 import shutil
@@ -226,6 +228,8 @@ TITLE_FLOOR = 12  # no cover title prints smaller (10px is 7.5 pt); a title long
 # a picture's pixels at most (4096 x 4096: a frame is at most 1920 wide, a tall one 1920 x 3413), and the cuts' bytes at
 # most for one book (1 GiB: a book's 61 pictures of 1280x720 came to 38.5 MB, so room for about 1600 such figures)
 PICTURE_PIXELS, CUTS_BYTES = 4096 * 4096, 1 << 30
+# the standard JFIF header (version 1.1, density 1:1, no thumbnail), the one Pillow writes, put after a frame's opening marker
+JFIF_HEADER = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
 PAGE_PT, CONTENT_PT = 792, 9.2 * 72  # Letter's height; the content height, the 11 in page less two 0.9 in margins
 LABEL_TOP = 0.55 * 72  # a chapter label's top margin, kept after its forced break (measured 39.0 on Edge 158)
 GAP_PT = 0.75 * 72  # a gap at a page's foot above a picture that opens the next page, more than this is dead space
@@ -1450,7 +1454,13 @@ class DocxWriter:
             return
         from docx.image.exceptions import InvalidImageStreamError, UnexpectedEndOfFileError, UnrecognizedImageError
         try:
-            self.doc.add_picture(str(path))
+            data = path.read_bytes()
+            # ffmpeg writes some frames with a comment and no JFIF header, which python-docx does not recognise; checked
+            # before add_picture, because a refused add_picture has already left an empty paragraph behind
+            if data[:3] == b"\xff\xd8\xff" and data[6:10] not in (b"JFIF", b"Exif"):
+                self.doc.add_picture(io.BytesIO(data[:2] + JFIF_HEADER + data[2:]))
+            else:
+                self.doc.add_picture(str(path))
         except (InvalidImageStreamError, UnexpectedEndOfFileError, UnrecognizedImageError, OSError):
             raise BriefError(f"Word cannot read the picture {path.name}; replace it with a JPEG or PNG") from None
         shape = self.doc.inline_shapes[-1]
