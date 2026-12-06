@@ -1517,9 +1517,14 @@ def frames_by_kind(stretches):
 def _draw_sheet(tiles, out, tile_size, cols=None, strip=0):
     """One grid image of [(seconds, path)], the time drawn on every tile; a tile given as (seconds, path, label) carries
     that label (lines split by newlines) instead. cols fixes the grid's columns, so every sheet is that wide; with a
-    strip, the label sits in a black strip that many px high under each picture, and nothing is drawn on the picture."""
-    from PIL import Image, ImageDraw, ImageFont
+    strip, the label sits in a black strip that many px high under each picture, and nothing is drawn on the picture.
+    Upright pictures (a Short, a reel) get the tile stood on end, the same area; every picture keeps its shape inside its
+    tile, black beside it where the shapes differ."""
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
     font = ImageFont.load_default(size=18)
+    with Image.open(tiles[0][1]) as im:  # one sheet is one video's frames, so the first picture's shape is every one's
+        if im.height > im.width:
+            tile_size = (tile_size[1], tile_size[0])
     cols = cols or max(1, min(len(tiles), math.ceil(math.sqrt(len(tiles) * 16 / 9))))
     rows = math.ceil(len(tiles) / cols)
     cell = (tile_size[0], tile_size[1] + strip)
@@ -1528,7 +1533,7 @@ def _draw_sheet(tiles, out, tile_size, cols=None, strip=0):
     for i, (seconds, path, *own) in enumerate(tiles):
         x, y = (i % cols) * cell[0], (i // cols) * cell[1]
         with Image.open(path) as im:
-            sheet.paste(im.convert("RGB").resize(tile_size), (x, y))
+            sheet.paste(ImageOps.pad(im.convert("RGB"), tile_size, color="black"), (x, y))
         label = own[0] if own else hms_ms(seconds)
         at = (x + 4, y + tile_size[1] + 5) if strip else (x + 4, y + 4)
         if not strip:  # on the picture, a black box behind the label

@@ -524,6 +524,32 @@ class PureFunctionTest(unittest.TestCase):
         self.assertEqual(self._sheet_count(60.5), 2)
         self.assertEqual(self._sheet_count(120.0), 2)
 
+    def test_an_upright_video_gets_upright_tiles_and_keeps_its_shape(self):
+        # a YouTube Short or an Instagram reel is 9:16: squashed into a 16:9 tile, its writing was flattened 3 times
+        lib = fresh("upright")
+        video = lavfi_video(fresh("upright-video") / "upright.mp4",
+                            "color=c=red:s=180x160:d=1[t];color=c=blue:s=180x160:d=1[b];[t][b]vstack[out0]")
+        p, s = run_tool(video, lib)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        n = len(json.loads((Path(s["folder"]) / "02 frames" / "frames.json").read_text("utf-8"))["frames"])
+        w, h = wv.TILE_SIZE[1], wv.TILE_SIZE[0]  # the same area as a wide tile, stood on end
+        cols = max(1, min(n, math.ceil(math.sqrt(n * 16 / 9))))
+        with Image.open(Path(s["folder"]) / "03 sheets" / "sheet_00h00m.jpg") as im:
+            self.assertEqual(im.size, (cols * w, math.ceil(n / cols) * h))
+            rgb = im.convert("RGB")
+        self.assertGreater(rgb.getpixel((w // 2, h // 3))[0], 200, "the red top half fills the top of the tile")
+        self.assertGreater(rgb.getpixel((w // 2, h * 5 // 6))[2], 200, "the blue bottom half fills its bottom")
+
+    def test_a_picture_of_another_shape_keeps_its_shape_inside_its_tile(self):
+        d = fresh("square-tile")
+        Image.new("RGB", (100, 100), "lime").save(d / "square.jpg")
+        wv._draw_sheet([(0.0, d / "square.jpg")], d / "sheet.jpg", wv.TILE_SIZE)
+        with Image.open(d / "sheet.jpg") as im:
+            self.assertEqual(im.size, wv.TILE_SIZE)
+            rgb = im.convert("RGB")
+        self.assertGreater(rgb.getpixel((160, 150))[1], 200, "the square sits in the middle of the tile")
+        self.assertLess(max(rgb.getpixel((10, 150))), 30, "with black beside it, not stretched across")
+
     def test_sweep_stale_removes_old_watch_video_folders_only(self):
         root = fresh("sweep")
         old, young, other = root / "watch-video-old", root / "watch-video-fresh", root / "unrelated-old"
