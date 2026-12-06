@@ -55,27 +55,27 @@ An agent cannot play video. watch-video turns each video into a folder of timed 
 
 ## What it makes
 
-Each kind of output below is a file you can open and read. Each starts from the folders the tool makes, and each has its own reader and its own length. The pictures are pages from real outputs. There is no Teaching example yet.
+Each kind of output below is a file you can open and read. Each starts from the folders the tool makes, and each has its own reader and its own length. The pictures are pages from real outputs. There is no Teaching example yet. The frames on these pages come from the videos that were studied, which belong to their creators; each one is named and linked under its picture, and a creator who wants a picture taken down can open an issue.
 
 ![Two black pages of an explainer brief: the cover, with a frame from the video and its title, and page 3, with events laid out as grids of frames](docs/gallery/explainer-brief.webp)
 
-**Explainer brief** (purpose: curiosity). For someone who wants to know what a video says and shows, without working with it. The brief is black from the cover on, and its length is the one you ask for. Each event is a grid of frames, followed by a "What it points at" note. The pictures are the cover and page 3 of an explainer brief on "Breathing Elon's Musk". See [Briefs](#briefs).
+**Explainer brief** (purpose: curiosity). For someone who wants to know what a video says and shows, without working with it. The brief is black from the cover on, and its length is the one you ask for. Each event is a grid of frames, followed by a "What it points at" note. The pictures are the cover and page 3 of an explainer brief on "Breathing Elon's Musk" by Skyebrows ([video](https://www.youtube.com/watch?v=wWZYP5jn5w4)). See [Briefs](#briefs).
 
 ![Two white pages of a learning brief: page 2, with a video frame at the top, claims set out as a problem and an answer, and a comparison table, and page 3, with more claims and two video frames](docs/gallery/learning-brief.webp)
 
-**Learning brief** (purpose: learning). For someone who will use a video's ideas in their own work. Each claim is set out as a problem and an answer, with its time, and a comparison table sets two approaches side by side. It runs five pages. It was built on a white page, from before black became the default. The pictures are pages 2 and 3 of "How to actually code with AI" (NetworkChuck, with Matt Pocock). See [Briefs](#briefs).
+**Learning brief** (purpose: learning). For someone who will use a video's ideas in their own work. Each claim is set out as a problem and an answer, with its time, and a comparison table sets two approaches side by side. It runs five pages. It was built on a white page, from before black became the default. The pictures are pages 2 and 3 of a learning brief on "How to Actually Code with AI (ft. Matt Pocock)" by NetworkChuck ([video](https://www.youtube.com/watch?v=mU8WKII1gpk)). See [Briefs](#briefs).
 
 ![Two white pages of a full treatment brief: the cover, with a frame from the video, its title and a short summary, and page 5, with each event shown as a frame with its time and a line of text beneath it](docs/gallery/full-treatment-brief.webp)
 
-**Full treatment brief** (depth: full treatment). For someone who wants every event of a video, with frames beside every point. It runs 19 pages. It was built on a white page, from before black became the default. The pictures are the cover and page 5 of "How Zuckerwars was made" (Skyebrows). See [Briefs](#briefs).
+**Full treatment brief** (depth: full treatment). For someone who wants every event of a video, with frames beside every point. It runs 19 pages. It was built on a white page, from before black became the default. The pictures are the cover and page 5 of "How Zuckerwars was made", a brief on "Zuckerwars Process Breakdown (Featuring CyberNuggets)" by Skyebrows ([video](https://www.youtube.com/watch?v=fyv-fO-sWhY)). See [Briefs](#briefs).
 
 ![Two black pages of a model learning ledger: the first page, with the video's title, channel, link, posted date, length and folders, and page 5, with numbered entries, each with its time, the words, the screen, the instruction and a status](docs/gallery/model-learning-ledger.webp)
 
-**Model learning ledger**. For a model that is to learn a craft from a video. It runs 42 pages and holds 125 entries, each with its time, the words, the screen, the instruction and a status: Said, Shown or Tested (this one has none Tested yet). It is on a black page. The pictures are the cover and page 5 of "Watch me ship a 21,000-line feature with mattpocock/skills". See [Model learning](#model-learning).
+**Model learning ledger**. For a model that is to learn a craft from a video. It runs 42 pages and holds 125 entries, each with its time, the words, the screen, the instruction and a status: Said, Shown or Tested (this one has none Tested yet). It is on a black page. The pictures are the cover and page 5 of a ledger on "Watch me ship a 21,000-line feature with mattpocock/skills" by Matt Pocock ([video](https://www.youtube.com/watch?v=jVBlkOF8sHk)). See [Model learning](#model-learning).
 
 ![Three black pages of a playlist book: the cover with the playlist's title, the first page of its contents with the pages each chapter spans, and the opening of Chapter 1 with its credit line and its first points](docs/gallery/playlist-book.webp)
 
-**Playlist book**. For someone new to a subject, or someone already working in it, who wants a whole playlist in one book. It runs nine chapters and 67 pages, with the first page of its contents giving the pages each chapter spans, a conclusion and a glossary. The pictures are the cover, contents and Chapter 1's opening of "Building with Claude". See [A playlist](#a-playlist).
+**Playlist book**. For someone new to a subject, or someone already working in it, who wants a whole playlist in one book. It runs nine chapters and 67 pages, with the first page of its contents giving the pages each chapter spans, a conclusion and a glossary. The pictures are the cover, contents and Chapter 1's opening of a book on the playlist "Building with Claude" from the Claude channel ([playlist](https://www.youtube.com/playlist?list=PLMJIStFoD_1c)). See [A playlist](#a-playlist).
 
 ## What a run makes
 
