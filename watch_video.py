@@ -184,10 +184,10 @@ Assumptions (named here so nobody has to dig):
   more, not fewer); canvas being drawn on and two-person footage, built from their signature only (two-person footage since read by
   eye, see above). Known limits,
   no rule built for them yet: paper or a whiteboard filmed by a camera, a caption or text overlay over a camera
-  picture, a still photo or B-roll slide with text, and a held object covering less than about a third of the
-  picture all read as people and are thinned like a talking head (only the dropped-frame sheets show them); a
-  playing video embedded in a screen reads as a camera picture, so it is masked like a presenter and its changes
-  are dropped.
+  picture, a still photo or B-roll slide with text, a screen shown side by side with a camera picture (recorded in
+  tests/misses/misses.json), and a held object covering less than about a third of the picture all read as
+  people and are thinned like a talking head (only the dropped-frame sheets show them); a playing video embedded
+  in a screen reads as a camera picture, so it is masked like a presenter and its changes are dropped.
 - Every frame (--every-frame; every_frame_frames, set_aside_identical). Every normal run reports a rough estimate:
   frames from the length and ffprobe's avg_frame_rate, storage from the mean size of the run's evenly spaced samples
   (before identical frames are set aside; camera footage or a moving presenter picture sets little aside), sheets,

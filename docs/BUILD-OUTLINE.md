@@ -251,7 +251,7 @@ Three videos studied. Two insights kept, one of them on trial as a dated section
 
 Read these before trusting it on a new kind of video.
 
-- **Things over a talking head can be missed.** A caption, a text overlay, or a small object held up (less than about a third of the picture) inside a camera shot is treated as "person talking" and thinned. It will only be on the dropped-frame sheets.
+- **Things over a talking head can be missed.** A caption, a text overlay, or a small object held up (less than about a third of the picture) inside a camera shot is treated as "person talking" and thinned. It will only be on the dropped-frame sheets. So is a screen shown side by side with a camera picture, such as a phone recording beside the presenter (recorded in `tests\misses\misses.json`).
 - **Paper or a whiteboard filmed by a camera reads as people**, for the same reason.
 - **A video playing inside a screen recording** reads as a camera picture, so its changes are dropped.
 - **One-character punctuation edits in small code text** can fall below the noise level and not register as a new frame.
