@@ -25,7 +25,7 @@ The tool runs on your own machine and sends no audio, frame or text to any servi
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
 | `make_brief.py` | Turns the agent's brief page into the file a reader gets: a PDF (printed by Microsoft Edge) or a Word document. With `--book` it joins a playlist's chapters into one book PDF. |
-| `tests\` | 275 tests for the tool, run against five small generated test files that ship with them (four videos and one audio-only file), 56 for `make_brief.py`, and 13 for `setup.ps1`. |
+| `tests\` | 278 tests for the tool, run against five small generated test files that ship with them (four videos and one audio-only file), 56 for `make_brief.py`, and 13 for `setup.ps1`. |
 | `setup.ps1` | One-command Windows setup. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
@@ -437,7 +437,7 @@ A ZIP is a snapshot. To get a later fix, download it again, unzip over the same 
 
 Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. `-Pointer` adds the line described above, and needs `-LearningDir` and an agent. `-SkipInstall` writes the skill and the folders without looking for or installing Python, ffmpeg or the packages; the setup tests use it, and the tool cannot run until setup has run once without it. Running setup again is safe; pass the same `-Agent`, `-LearningDir` and `-Pointer` as before, because a run without `-LearningDir` sets the skill's knowledge home line back to none set while the pointer in your instruction file still names the craft index.
 
-A passing test run of the tool ends with `Ran 275 tests` and `OK (skipped=1)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped. The brief script's run ends with `Ran 56 tests` and `OK` (its seventeen tests that run Microsoft Edge are skipped, and say why, on a machine without it). Setup's own tests, `tests\test_setup.py`, run setup with `-SkipInstall` and temporary folders, never your agent folders, and end with `Ran 13 tests` and `OK`.
+A passing test run of the tool ends with `Ran 278 tests` and `OK (skipped=2)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped, and the recorded miss in `tests\misses\misses.json` is the other, skipped until its saved frames are on the machine. The brief script's run ends with `Ran 56 tests` and `OK` (its seventeen tests that run Microsoft Edge are skipped, and say why, on a machine without it). Setup's own tests, `tests\test_setup.py`, run setup with `-SkipInstall` and temporary folders, never your agent folders, and end with `Ran 13 tests` and `OK`.
 
 ## Use
 
