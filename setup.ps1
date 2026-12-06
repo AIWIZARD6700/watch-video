@@ -138,7 +138,7 @@ function Install-File($file, $text) {
 }
 foreach ($a in $agents) {
     $skills = Join-Path $homes[$a] 'skills'
-    if ($LearningDir) { $homeLine = "``$LearningDir``, and your tree there is ``$($trees[$a])\``. The user can name another." }
+    if ($LearningDir) { $homeLine = "``$LearningDir``, and your tree there is ``$($trees[$a])\``. Write the notes for every video there, the way its ``AGENTS.md`` sets out, whatever folder you were opened in, and read that ``AGENTS.md`` before you write the first note. The user can name another." }
     else { $homeLine = 'none is set. The user can name one, or set one by running the tool''s setup with `-LearningDir`.' }
     Install-File (Join-Path $skills 'watch-video\SKILL.md') $skill.Replace('{{KNOWLEDGE_HOME}}', $homeLine)
     if ($null -ne $brief) { Install-File (Join-Path $skills 'watch-video\BRIEF.md') $brief }

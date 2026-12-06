@@ -19,6 +19,8 @@ POWERSHELL = shutil.which("powershell")
 START = "<!-- watch-video: knowledge home pointer, start -->"
 END = "<!-- watch-video: knowledge home pointer, end -->"
 FILE_ATTRIBUTE_HIDDEN = 0x2
+NOTES_GO_HOME = ("Write the notes for every video there, the way its `AGENTS.md` sets out, whatever folder you were "
+                 "opened in, and read that `AGENTS.md` before you write the first note.")
 FOLDERS = ("01 - Videos", "02 - Insights", "03 - Workflows", "04 - Skills", "05 - Sources", "06 - Decisions",
            "07 - Craft", "ledgers")
 
@@ -89,6 +91,8 @@ class SetupTests(unittest.TestCase):
         for home, tree in ((self.claude, "Claude"), (self.codex, "Codex")):
             skill = (home / "skills" / "watch-video" / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn(f"`{self.learn}`, and your tree there is `{tree}\\`.", skill)
+            self.assertIn(NOTES_GO_HOME, skill)  # an agent opened in any folder still keeps its notes in the home
+            self.assertIn("If the knowledge home (or, with none set, the working folder) has an `AGENTS.md`", skill)
             self.assertNotIn("{{", skill)
 
     def test_the_playlist_file_is_installed_and_the_playlist_commands_carry_real_paths(self):
@@ -113,6 +117,7 @@ class SetupTests(unittest.TestCase):
         skill = (self.claude / "skills" / "watch-video" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("): none is set. The user can name one, or set one by running the tool's setup with "
                       "`-LearningDir`.", skill)
+        self.assertNotIn(NOTES_GO_HOME, skill)
         self.assertNotIn("{{", skill)
         self.assertIn("no -LearningDir: what the agent learns", out)
         self.assertFalse(self.learn.exists())

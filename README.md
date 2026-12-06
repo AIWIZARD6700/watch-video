@@ -297,7 +297,7 @@ A company network with its own certificates needs `--system-certs`, which trusts
 
 ## The learning folder
 
-The learning folder is the agent's knowledge home: where its notes on each video, your rulings and the approved craft notes are kept, so a later session can find them. Setup makes it when you pass `-LearningDir`. Without one, the tool still watches videos and the agent still reports, but what it learns stays in the conversation and the video folder, where later sessions do not look.
+The learning folder is the agent's knowledge home: where its notes on each video, your rulings and the approved craft notes are kept, so a later session can find them. Setup makes it when you pass `-LearningDir`, and the skill it installs keeps the agent's notes there whatever folder you open the agent in. Because the agent follows that folder's `AGENTS.md` from any folder, keep the learning folder writable only by you. Without one, the tool still watches videos and the agent still reports, but what it learns stays in the conversation and the video folder, where later sessions do not look.
 
 ![The learning folder setup makes, as a tree, and the optional pointer line that sends every session to the craft index](docs/learning-folder.svg)
 
@@ -324,7 +324,7 @@ Setup copies `AGENTS.md`, `CLAUDE.md` and `TEMPLATES.md` from the tool's `learni
 
 Videos, frames and transcripts stay in the video library. Notes in the learning folder link to the video folder and quote only short lines, so the learning folder stays small enough to sync.
 
-How one video moves through it, when you open the agent in the learning folder and give it a link (the steps are in its `AGENTS.md`):
+How one video moves through it, when you give the agent a link, in the learning folder or any other folder (the steps are in the learning folder's `AGENTS.md`):
 
 1. The agent opens or adds to the day's record in `Sessions\`, runs the tool, and checks the posted date.
 2. It writes the video note in `01 - Videos` (the outline and every candidate lesson, with times, then its own reading, marked as its own) and the source note in `05 - Sources`.
@@ -443,7 +443,7 @@ A passing test run of the tool ends with `Ran 275 tests` and `OK (skipped=1)`: t
 
 **Just watch a video.** In any folder, tell the agent: "Watch this video: <link>". It runs the tool, reads the folder, and reports.
 
-**Study a video.** Open the agent in your learning folder (`C:\AI Learning` above; see [The learning folder](#the-learning-folder)) and give it a link. The instructions there (`AGENTS.md`) make it check how old the video is, write a note with every candidate lesson and its timestamp, say what is new and what does not fit, record the sources, and then stop and talk it through with you. Nothing changes in your agents' instructions without your approval, written down as a numbered decision. One rule to expect: a video posted more than 8 months ago is studied only when you waive the rule for it, because advice about AI tools goes stale quickly.
+**Study a video.** Give the agent a link, from your learning folder (`C:\AI Learning` above; see [The learning folder](#the-learning-folder)) or any other folder. The learning folder's instructions (`AGENTS.md`) make it check how old the video is, write a note with every candidate lesson and its timestamp, say what is new and what does not fit, record the sources, and then stop and talk it through with you. Nothing changes in your agents' instructions without your approval, written down as a numbered decision. One rule to expect: a video posted more than 8 months ago is studied only when you waive the rule for it, because advice about AI tools goes stale quickly.
 
 **Look closer.** Say "Look at 4:10 to 6:00 at one frame a second." The agent states the cost first, then captures that stretch on your yes. Say "Look at every frame" for the whole video, and the agent gives you the estimate before it captures.
 
