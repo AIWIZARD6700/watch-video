@@ -2118,6 +2118,7 @@ def make_cert(test):
                        capture_output=True, text=True)
     test.assertEqual(p.returncode, 0, p.stderr)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(cert, key)
     return ctx, cert
 
