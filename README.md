@@ -9,7 +9,7 @@ Paste a video link, from YouTube or any other public site. Your agent reads ever
 - **It can study with you.** A workflow that argues each lesson through with you before it changes how your agents work.
 - **The tool runs on your machine and uploads nothing.** Your agent then reads the folder the way it reads any of your files.
 
-Works with Claude Code and Codex on Windows. Windows only: macOS and Linux are not supported yet.
+Works with Claude Code and Codex on Windows and on Apple silicon Macs (M1 or later). Intel Macs and Linux are not supported.
 
 ![How watch-video works: a video goes in, the tool writes a folder of timed words and frames on your machine, and your agent reads them and answers or builds a brief](docs/how-it-works.svg)
 
@@ -25,8 +25,8 @@ The tool runs on your own machine and sends no audio, frame or text to any servi
 |---|---|
 | `watch_video.py` | The tool. One file. Its header lists every assumption and known limit. |
 | `make_brief.py` | Turns the agent's brief page into the file a reader gets: a PDF (printed by Microsoft Edge) or a Word document. With `--book` it joins a playlist's chapters into one book PDF. |
-| `tests\` | 278 tests for the tool, run against five small generated test files that ship with them (four videos and one audio-only file), 56 for `make_brief.py`, and 13 for `setup.ps1`. |
-| `setup.ps1` | One-command Windows setup. |
+| `tests\` | 278 tests for the tool, run against five small generated test files that ship with them (four videos and one audio-only file), 56 for `make_brief.py`, and 14 for `setup.ps1`. |
+| `setup.ps1` | One-command setup on Windows or a Mac. |
 | `skill\SKILL.md` | The instructions that make the agent read the folder properly. Setup fills in your paths and installs it. |
 | `skill\BRIEF.md` | How the agent builds a brief for a reader from one or more watched videos. Setup installs it beside the skill. |
 | `skill\MODEL-LEARNING.md` | How the agent writes a ledger when the user wants a model to learn a craft from a video (Model learning). Setup installs it beside the skill. |
@@ -79,7 +79,7 @@ Each kind of output below is a file you can open and read. Each starts from the 
 
 ## What a run makes
 
-A run writes one folder for each video into the library. The library is `D:\Video Library` by default. When there is no D: drive, it is `Video Library` in your home folder, and the summary says so (`library_fallback`). Use `--library` to choose another folder.
+A run writes one folder for each video into the library. The library is `D:\Video Library` by default. When there is no D: drive, it is `Video Library` in your home folder, and the summary says so (`library_fallback`). On a Mac the default is `Video Library` in your home folder; there is no D: drive check there, and no `library_fallback` marker. Use `--library` to choose another folder.
 
 A link's folder is named for the day it was pulled, the channel, the title and the video's id in square brackets. A YouTube video keeps its eleven character id. Other sites give an id that starts with `x-` and has sixteen hex characters. A local file's folder is named for the day, the file's name and an eight character hash of the file. The characters `$`, the backtick, `'`, `%` and the curly quotation marks (U+2018 to U+201E) are dropped from titles and channel names in every folder name the tool makes (a playlist's included), as are those Windows does not allow, and the agent names a Model learning ledger's folder by the same rule. So no folder name either one makes carries a character that PowerShell or a POSIX shell run as a script expands, or reads as a quote, inside a quoted path; the folders above it (your library, your working folder) are named by you.
 
@@ -277,23 +277,24 @@ See [Limits to know](#limits-to-know) for the full list.
 
 ## What you need
 
-- Windows 10 or 11.
+- Windows 10 or 11, or an Apple silicon Mac (M1 or later) with Homebrew and PowerShell 7. Intel Macs are not supported: onnxruntime 1.31.1, a pinned package, publishes no Intel Mac build, so setup fails at the package install. Linux is not supported.
 - A coding agent that can run commands and open images: Claude Code (or the Claude desktop app's Code tab), or Codex desktop or CLI. The chat websites cannot do this.
 - About 6 GB of disk for the packages and the speech model, plus room for your video library.
-- An NVIDIA graphics card makes transcription fast. Without one it still works on the CPU, much slower.
+- An NVIDIA graphics card makes transcription fast, on Windows only. Without one it still works on the CPU, much slower; a Mac always transcribes on the CPU.
 - git, to clone the repository. Without git, use Download ZIP below.
+- Microsoft Edge, for PDF briefs and books. Word briefs do not need it. On a Mac, install it in Applications with `brew install --cask microsoft-edge`.
 
-What setup fetches, and from where: Python 3.13 and ffmpeg through winget if they are missing (it accepts the winget source and package agreements for you), the Python packages from PyPI (about 1.5 GB, `pycryptodomex` among them, which lets yt-dlp decrypt AES-128 streams in Python), and on the first test or first video the speech model from Hugging Face (about 3 GB, once). After that the only network use is fetching the video from the link you give.
+What setup fetches, and from where: Python 3.13 and ffmpeg through winget on Windows, or through Homebrew on a Mac (`python@3.13` and ffmpeg), if they are missing (winget accepts the winget source and package agreements for you), the Python packages from PyPI (about 1.5 GB, `pycryptodomex` among them, which lets yt-dlp decrypt AES-128 streams in Python), and on the first test or first video the speech model from Hugging Face (about 3 GB, once). After that the only network use is fetching the video from the link you give.
 
 ## Certificates
 
 The tool checks every site's security certificate and never skips the check.
 
-It trusts the Mozilla root list from the `certifi` package, not the Windows certificate store. Setup installs `certifi`. To refresh the list later, run `.venv\Scripts\python.exe -m pip install -U certifi` in the tool folder.
+It trusts the Mozilla root list from the `certifi` package, not the Windows certificate store. Setup installs `certifi`. To refresh the list later, run `.venv\Scripts\python.exe -m pip install -U certifi` in the tool folder (on a Mac, `.venv/bin/python -m pip install -U certifi`).
 
 Why: an out-of-date certificate in a Windows certificate store can make a good site look expired. That is what happened on the machine this was built on.
 
-A company network with its own certificates needs `--system-certs`, which trusts the Windows store instead. The check stays on either way.
+A company network with its own certificates needs `--system-certs`, which trusts the Windows store instead. The check stays on either way. On a Mac, `--system-certs` swaps certifi's list for the certificate list Python's own OpenSSL uses (for Homebrew's Python, Homebrew's ca-certificates), not the macOS Keychain. Not tested on a Mac.
 
 ## The learning folder
 
@@ -388,6 +389,16 @@ and the test totals (ran, failed, skipped). Change no file in the repository. If
 missing, stop and show me exactly what happened.
 ```
 
+### On a Mac
+
+Only Apple silicon Macs (M1 or later) are supported. Intel Macs are not (see "What you need"). Install Homebrew (https://brew.sh) and PowerShell 7 first, with `brew install --cask powershell`. Then paste the brief above for your agent, with `~/Tools/watch-video` for the clone folder and `~/AI Learning` for the learning folder, and use this command in place of the `powershell ...` line. Run it in Terminal:
+
+```sh
+pwsh ~/Tools/watch-video/setup.ps1 -Agent claude -LearningDir "$HOME/AI Learning" -Pointer
+```
+
+Use `-Agent codex` on a Codex machine. A Mac has no NVIDIA card, so the agent's report will say it found no NVIDIA GPU. The tests run in PowerShell 7 (`pwsh`) with the lines setup prints at the end, as on Windows.
+
 Then restart the agent app so it loads the skill.
 
 What `-Pointer` writes: one line, between the marker comments `<!-- watch-video: knowledge home pointer, start -->` and `<!-- watch-video: knowledge home pointer, end -->`, at the end of the agent's instruction file (`CLAUDE.md` in the Claude folder, `AGENTS.md` in the Codex folder). It tells every later session to read the agent's craft index, `07 - Craft\INDEX.md` in its tree in the learning folder, before planning, and to plan with the approved lessons only. Setup keeps a copy of the file beside it first (`.bak-` and the date and time), changes nothing outside the markers, and keeps the file's encoding and line endings; running it again replaces only the text between the markers. A file it cannot change safely (not UTF-8, read-only, hidden, or with a marker missing, repeated, out of order or not on a line of its own) is left as it is, and setup prints the line for you to add by hand. Two markers shown on lines of their own inside a fenced example in that file are still taken as the block, so keep such an example out of it. To remove the pointer, delete the two markers and the line between them.
@@ -435,9 +446,9 @@ what happened.
 
 A ZIP is a snapshot. To get a later fix, download it again, unzip over the same folder, and run setup again with the same options as the first time (see below).
 
-Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive). `-Agent both` installs for both agents on one machine. `-Pointer` adds the line described above, and needs `-LearningDir` and an agent. `-SkipInstall` writes the skill and the folders without looking for or installing Python, ffmpeg or the packages; the setup tests use it, and the tool cannot run until setup has run once without it. Running setup again is safe; pass the same `-Agent`, `-LearningDir` and `-Pointer` as before, because a run without `-LearningDir` sets the skill's knowledge home line back to none set while the pointer in your instruction file still names the craft index.
+Setup options: `-Library "E:\Video Library"` chooses where video folders go (default `D:\Video Library`, or `Video Library` in your home folder when there is no D: drive; on a Mac it is `Video Library` in your home folder by default). `-Agent both` installs for both agents on one machine. `-Pointer` adds the line described above, and needs `-LearningDir` and an agent. `-SkipInstall` writes the skill and the folders without looking for or installing Python, ffmpeg or the packages; the setup tests use it, and the tool cannot run until setup has run once without it. Running setup again is safe; pass the same `-Agent`, `-LearningDir` and `-Pointer` as before, because a run without `-LearningDir` sets the skill's knowledge home line back to none set while the pointer in your instruction file still names the craft index.
 
-A passing test run of the tool ends with `Ran 278 tests` and `OK (skipped=2)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped, and the recorded miss in `tests\misses\misses.json` is the other, skipped until its saved frames are on the machine. The brief script's run ends with `Ran 56 tests` and `OK` (its seventeen tests that run Microsoft Edge are skipped, and say why, on a machine without it). Setup's own tests, `tests\test_setup.py`, run setup with `-SkipInstall` and temporary folders, never your agent folders, and end with `Ran 13 tests` and `OK`.
+A passing test run of the tool ends with `Ran 278 tests` and `OK (skipped=2)`: the seven tests that need preserved footage of a real video count as one skip, because that footage is not shipped, and the recorded miss in `tests\misses\misses.json` is the other, skipped until its saved frames are on the machine. The brief script's run ends with `Ran 56 tests` and `OK` (its seventeen tests that run Microsoft Edge are skipped, and say why, on a machine without it). Setup's own tests, `tests\test_setup.py`, run setup with `-SkipInstall` and temporary folders, never your agent folders, and end with `Ran 14 tests` and `OK (skipped=1)`: on Windows the skip is a Mac-only test (a tool folder with a double quote in its name), and on a Mac it is the Windows hidden-file test. On a Mac, every test runs in GitHub Actions (`macos-latest`, Apple silicon) on each push, through `.github/workflows/tests.yml`, which installs with setup the way a user would. The Mac totals are `Ran 278 tests` and `OK (skipped=4)` for the tool, `Ran 56 tests` and `OK (skipped=10)` for the brief script, and `Ran 14 tests` and `OK (skipped=1)` for setup. The tool's four skips are the two Windows skips and two tests that need Windows: the job object that ends ffmpeg with the tool, and Windows refusing to remove an open file. Seven of the tool's tests start a site on 127.0.0.2, which a Mac answers only after `sudo ifconfig lo0 alias 127.0.0.2 up`; without that line those seven skip and say so. The brief script's ten skips are book-layout tests measured in Segoe UI and Georgia, Windows fonts a Mac does not have.
 
 ## Use
 
@@ -485,6 +496,8 @@ After any change to `watch_video.py`, run the tests before using it again.
 - The Codex skill is the same text as the Claude one. On 2026-12-05 Codex ran it end to end in fresh chats: briefs for each purpose, voice, depth and format (two videos in one brief, a Markdown brief translated from Spanish, a Word-only overview translated from Hindi, a teaching packet in PDF and Word), a playlist book, and a model-learning ledger through to an approved decision. It made every file the skill asks for, and at times left out the steps that are only messages to you, such as the report before reading.
 - The pointer line goes at the end of the instruction file; on Codex, raise the instruction size limit as "What `-Pointer` writes" explains. On 2026-12-05 a fresh Codex session read the pointer at the end of a large instruction file and read the craft index before its work.
 - Downloading from YouTube is restricted by YouTube's terms, and many other sites have terms of their own. This tool is for private study: it keeps the video file only for the length of the run and the tool itself sends nothing anywhere.
+- **On a Mac:** only Apple silicon (M1 or later) is supported; Intel Macs and Linux are not. Transcription runs on the CPU. `--book` PDFs print in fallback fonts, because the book uses Segoe UI, Georgia and Consolas, and their layout tests skip, so book layout on a Mac is unchecked. A hard kill of the tool during an every-frame capture leaves its ffmpeg running, without the free-space floor; on Windows a job object ends it with the tool. Every test is run in GitHub's Mac runner, not on a person's own Mac.
+- **A later Python 3.13 than 3.13.3:** the Mac runner has one. It refuses a brief that hides a picture in comment-like markup such as `<!-->`, where 3.13.3 drops the picture from the rebuilt copy. Either way the picture never reaches Edge. This applies on Windows too with a later Python.
 
 The full list is in the header of `watch_video.py` and in Part 4 of `docs\BUILD-OUTLINE.md`.
 
@@ -526,6 +539,7 @@ These are the 100 language codes the model knows (Serbian, Croatian and Bosnian 
 
 ## What changed, and when
 
+- 2026-12-06: Runs on Apple silicon Macs: setup installs with Homebrew under PowerShell 7, and every test runs on a Mac in GitHub Actions on each push.
 - 2026-12-06: YouTube Shorts and public Instagram reels run like any video, and every video keeps its shape on the contact sheets; before, every sheet stretched it into a wide tile, squashing upright video about 3 times flat.
 - 2026-12-05: A Word brief takes the tool's own frames when ffmpeg wrote them with a comment and no JFIF header; before, Word refused them.
 - 2026-12-04: After a run whose purpose includes the agent, it holds a learning conversation on what the video changes in how you work with AI, keeps it as a note, and, when you are learning too, makes a brief after it.
@@ -553,4 +567,4 @@ These are the 100 language codes the model knows (Serbian, Croatian and Bosnian 
 
 MIT: see `LICENSE`. Use it, change it, share it; keep the notice. It comes with no warranty.
 
-Setup installs software on your machine and has been run on only a few Windows machines. Read `setup.ps1` before you run it; the install briefs above tell your agent to do the same and to say what it will change.
+Setup installs software on your machine and has been run on only a few Windows machines and on GitHub's Mac runners. Read `setup.ps1` before you run it; the install briefs above tell your agent to do the same and to say what it will change.
