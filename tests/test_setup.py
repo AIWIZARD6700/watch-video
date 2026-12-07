@@ -6,6 +6,7 @@ Run everything: <venv python> tests\\test_setup.py
 """
 import ctypes
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -46,7 +47,8 @@ def make_writable(func, path, _exc):
 class SetupTests(unittest.TestCase):
     def setUp(self):
         # Not "watch-video-": the tool clears old Temp folders with that prefix.
-        self.tmp = Path(tempfile.mkdtemp(prefix="wv-setup-test-"))
+        # resolved: on a Mac the temp folder is reached through a link (/var -> /private/var) and setup names the real path
+        self.tmp = Path(tempfile.mkdtemp(prefix="wv-setup-test-")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, onexc=make_writable)
         self.claude, self.codex = self.tmp / "claude home", self.tmp / "codex home"
         self.learn, self.library = self.tmp / "AI Learning", self.tmp / "Video Library"
@@ -241,7 +243,9 @@ class SetupTests(unittest.TestCase):
             with self.subTest(name):
                 code, out = self.run_setup("-LearningDir", str(self.tmp / folder), "-Pointer", learning=False)
                 self.assertNotEqual(code, 0, out)
-                self.assertIn(message, out)
+                # PowerShell 7 colours its error and wraps it behind a "|" gutter; read it as one line
+                flat = re.sub(r"\s*\n\s*\|\s?", " ", re.sub(r"\x1b\[[0-9;]*m", "", out))
+                self.assertIn(message, flat)
                 self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["claude home", "codex home"])
                 self.assertFalse((self.claude / "skills").exists())
                 self.assertFalse((self.claude / "CLAUDE.md").exists())

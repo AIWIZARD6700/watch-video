@@ -888,7 +888,10 @@ def find_edge():
 
 
 def edge_holds(profile):
-    """True while an Edge browser runs on this profile: it keeps `lockfile` open with no sharing and drops it at exit."""
+    """True while an Edge browser runs on this profile: it keeps `lockfile` open with no sharing and drops it at exit.
+    Off Windows nothing holds a file that way, so a process whose command line names this fresh profile is looked for."""
+    if os.name != "nt":
+        return subprocess.run(["pgrep", "-f", "--", f"--user-data-dir={profile}"], capture_output=True).returncode == 0
     try:
         os.close(os.open(profile / "lockfile", os.O_RDWR))
     except FileNotFoundError:

@@ -15,6 +15,7 @@ Library for runs: _scratch-library\\_test\\<name>; each test folder is recreated
 """
 import argparse
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -1383,6 +1384,7 @@ class PipelineTest(unittest.TestCase):
         self.assertTrue(stage_live.exists(), "a running pid's stage must survive")
 
     # item 2
+    @unittest.skipUnless(os.name == "nt", "only Windows stops an open file from being removed, which this test needs")
     def test_failed_restore_keeps_the_earlier_output_in_the_backup(self):
         lib = fresh("restore-fail")
         code, out, err = run_main(str(STATIC), "--library", str(lib))
@@ -2154,7 +2156,12 @@ class Site:
             def log_message(self, *a):
                 pass
 
-        self.server = http.server.ThreadingHTTPServer((addr, 0), Handler)
+        try:
+            self.server = http.server.ThreadingHTTPServer((addr, 0), Handler)
+        except OSError as e:  # a Mac answers only on 127.0.0.1 until told otherwise
+            if e.errno != errno.EADDRNOTAVAIL:
+                raise
+            raise unittest.SkipTest(f"{addr} is not set up on this machine; on a Mac: sudo ifconfig lo0 alias {addr} up")
         self.server.daemon_threads = True
         if tls:
             self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)

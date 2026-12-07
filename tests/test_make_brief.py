@@ -24,6 +24,7 @@ import urllib.error
 import urllib.request
 import zipfile
 import zlib
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 
@@ -98,6 +99,24 @@ PASSING_SHAPES = {
     "an ISO-2022-JP charset": lambda r: page_html(f'<p x="\x1b$B"\x1b(B y="><img src={r}/Q.png>">x</p>').replace(
         '<meta charset="utf-8">', '<meta charset="iso-2022-jp">'),
 }
+REFUSED_PICTURE = "a picture must be a file in the pictures folder"
+
+
+def python_sees_a_picture(text):
+    """True when this Python's html.parser reads an <img> from outside the pictures folder in text. Later Python 3.13
+    releases read <!--> and --!> the way a browser does, so the picture such a shape hides is in plain sight and the
+    page is refused; earlier ones read it as a comment and the rebuilt copy drops it. Either way it never reaches Edge."""
+    seen = []
+
+    class Tags(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag == "img" and not (dict(attrs).get("src") or "").startswith("pictures/"):
+                seen.append(tag)
+        handle_startendtag = handle_starttag
+    parser = Tags()
+    parser.feed(text)
+    parser.close()
+    return bool(seen)
 
 
 # the existing fixture pages, each rebuilt byte for byte as make_brief.py at 3f795ee rebuilt it (GOLDEN, below)
@@ -253,7 +272,8 @@ def pdf_text(data, drawn=None):
 
 class MakeBriefTest(unittest.TestCase):
     def setUp(self):
-        self.dir = Path(tempfile.mkdtemp(prefix="make-brief-test ")) / "Тест брифа"
+        # resolved: on a Mac the temp folder is reached through a link (/var -> /private/var) and the tool names the real path
+        self.dir = Path(tempfile.mkdtemp(prefix="make-brief-test ")).resolve() / "Тест брифа"
         (self.dir / "pictures").mkdir(parents=True)
         self.addCleanup(shutil.rmtree, self.dir.parent, True)
         Image.new("RGB", (2400, 1350), (30, 120, 200)).save(self.dir / "pictures" / PICTURE, quality=80)
@@ -431,7 +451,11 @@ class MakeBriefTest(unittest.TestCase):
     def test_markup_the_two_parsers_read_differently_never_reaches_the_copy_edge_prints(self):
         for why, shape in PASSING_SHAPES.items():
             with self.subTest(why):
-                self.assert_copy_names_only_pictures(self.raw(shape("http://127.0.0.1:9")))
+                text = shape("http://127.0.0.1:9")
+                if python_sees_a_picture(text):
+                    self.refused(self.raw(text), REFUSED_PICTURE)
+                else:
+                    self.assert_copy_names_only_pictures(self.raw(text))
 
     def test_a_unc_or_file_picture_hidden_in_such_markup_never_reaches_the_copy(self):
         # read from the rebuilt copy only: no test opens a UNC path, so nothing tries SMB to any host
@@ -439,7 +463,10 @@ class MakeBriefTest(unittest.TestCase):
             for body in (f'<!--> <img src="{src}"> -->', f'<![CDATA[ x><img src="{src}"> ]]>',
                          f'<!-- --!> <img src="{src}"> -->'):
                 with self.subTest(src=src, body=body):
-                    self.assert_copy_names_only_pictures(self.page(f"<p>x</p>{body}"))
+                    if python_sees_a_picture(body):
+                        self.refused(self.page(f"<p>x</p>{body}"), REFUSED_PICTURE)
+                    else:
+                        self.assert_copy_names_only_pictures(self.page(f"<p>x</p>{body}"))
 
     def test_the_copy_keeps_the_brief_under_the_scripts_own_head_with_the_first_heading_as_its_title(self):
         copy = self.assert_copy_names_only_pictures(self.page(FULL_BODY + '<p onclick="x()" id="1a">kept</p>'))
@@ -530,8 +557,13 @@ class MakeBriefTest(unittest.TestCase):
             self.assertEqual(listener.hits, ["/control"], "the listener records a request")
             for why, shape in PASSING_SHAPES.items():
                 with self.subTest(why):
-                    code, out, err = run_main(self.raw(shape(listener.url)), "--pdf")
-                    self.assertEqual(code, 0, err)
+                    text = shape(listener.url)
+                    code, out, err = run_main(self.raw(text), "--pdf")
+                    if python_sees_a_picture(text):
+                        self.assertEqual(code, 1, err)
+                        self.assertIn(REFUSED_PICTURE, err)
+                    else:
+                        self.assertEqual(code, 0, err)
             # the second wall alone: a copy that would fetch, printed with no policy, still reaches nothing
             hostile = f'<!doctype html><img src="{listener.url}/proxy.png"><p>x</p>'
             with mock.patch.object(mb, "rebuild", return_value=hostile):
@@ -585,6 +617,10 @@ class MakeBriefTest(unittest.TestCase):
         self.assertEqual(GOLDEN.keys(), GOLDEN_PAGES.keys())
         for name, text in GOLDEN_PAGES.items():
             with self.subTest(name):
+                if python_sees_a_picture(text):  # a hidden picture, in plain sight to this Python
+                    with self.assertRaisesRegex(mb.BriefError, REFUSED_PICTURE):
+                        mb.check_page(self.raw(text))
+                    continue
                 copy = mb.rebuild(mb.check_page(self.raw(text)))
                 self.assertEqual(hashlib.sha256(copy.encode()).hexdigest(), GOLDEN[name])
 

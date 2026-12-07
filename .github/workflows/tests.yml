@@ -19,8 +19,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # The speech model is about 3 GB; kept between runs so each run does not download it again.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      # The speech model is about 3 GB; kept between runs (saved even when a test fails) so each run does not fetch it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/huggingface/hub
           key: whisper-large-v3-${{ runner.os }}-${{ runner.arch }}
@@ -28,6 +28,10 @@ jobs:
       - name: Set up (Python 3.13, ffmpeg, .venv and the packages)
         shell: pwsh
         run: ./setup.ps1
+
+      # The tests start a refused site on 127.0.0.2; a Mac answers only on 127.0.0.1 until told otherwise.
+      - name: Add 127.0.0.2 on the loopback
+        run: sudo ifconfig lo0 alias 127.0.0.2 up
 
       - name: Tests of watch_video.py
         run: .venv/bin/python tests/test_watch_video.py
@@ -39,3 +43,9 @@ jobs:
       - name: Tests of setup.ps1
         if: ${{ !cancelled() }}
         run: .venv/bin/python tests/test_setup.py
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/.cache/huggingface/hub
+          key: whisper-large-v3-${{ runner.os }}-${{ runner.arch }}
