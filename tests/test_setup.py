@@ -15,7 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SETUP = ROOT / "setup.ps1"
-POWERSHELL = shutil.which("powershell")
+POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")  # pwsh: PowerShell 7, the Mac's
+VPY = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 START = "<!-- watch-video: knowledge home pointer, start -->"
 END = "<!-- watch-video: knowledge home pointer, end -->"
 FILE_ATTRIBUTE_HIDDEN = 0x2
@@ -41,7 +42,7 @@ def make_writable(func, path, _exc):
     func(path)
 
 
-@unittest.skipUnless(POWERSHELL, "needs Windows PowerShell")
+@unittest.skipUnless(POWERSHELL, "needs Windows PowerShell, or PowerShell 7 (pwsh) on a Mac")
 class SetupTests(unittest.TestCase):
     def setUp(self):
         # Not "watch-video-": the tool clears old Temp folders with that prefix.
@@ -90,7 +91,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         for home, tree in ((self.claude, "Claude"), (self.codex, "Codex")):
             skill = (home / "skills" / "watch-video" / "SKILL.md").read_text(encoding="utf-8")
-            self.assertIn(f"`{self.learn}`, and your tree there is `{tree}\\`.", skill)
+            self.assertIn(f"`{self.learn}`, and your tree there is `{tree}{os.sep}`.", skill)
             self.assertIn(NOTES_GO_HOME, skill)  # an agent opened in any folder still keeps its notes in the home
             self.assertIn("If the knowledge home (or, with none set, the working folder) has an `AGENTS.md`", skill)
             self.assertNotIn("{{", skill)
@@ -99,7 +100,7 @@ class SetupTests(unittest.TestCase):
         code, out = self.run_setup()
         self.assertEqual(code, 0, out)
         source = (ROOT / "skill" / "PLAYLIST.md").read_bytes()
-        command = (f'[Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{ROOT / ".venv" / "Scripts" / "python.exe"}" '
+        command = (f'[Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{VPY}" '
                    f'"{ROOT / "watch_video.py"}" "<playlist link>" --{{}} --library "{self.library}"')
         for home in (self.claude, self.codex):
             folder = home / "skills" / "watch-video"
@@ -108,7 +109,7 @@ class SetupTests(unittest.TestCase):
             for flag in ("list-playlist", "playlist"):
                 self.assertIn(f"\n    {command.format(flag)}\n", skill)
             self.assertIn("read `PLAYLIST.md` beside this file", skill)
-            self.assertIn(f'\n    [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{ROOT / ".venv" / "Scripts" / "python.exe"}" '
+            self.assertIn(f'\n    [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{VPY}" '
                           f'"{ROOT / "make_brief.py"}" "<playlist folder>\\book.html" --book <white or black>\n', skill)
 
     def test_without_learning_dir_the_skill_says_none_is_set(self):
@@ -210,6 +211,8 @@ class SetupTests(unittest.TestCase):
                 if attribute == "read-only":
                     os.chmod(target, stat.S_IREAD)
                 elif attribute == "hidden":
+                    if os.name != "nt":
+                        self.skipTest("the hidden attribute is Windows-only")
                     self.assertTrue(ctypes.windll.kernel32.SetFileAttributesW(str(target), FILE_ATTRIBUTE_HIDDEN))
                 code, out = self.run_setup("-Pointer")
                 self.assertEqual(code, 0, out)

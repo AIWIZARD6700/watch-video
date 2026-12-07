@@ -1,0 +1,41 @@
+# Installs watch-video on a fresh Mac the way a user would (setup.ps1 under PowerShell 7, with Homebrew), then runs
+# every test. Standard GitHub-hosted runners are free on a public repository; no larger runner is used.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The speech model is about 3 GB; kept between runs so each run does not download it again.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/huggingface/hub
+          key: whisper-large-v3-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Set up (Python 3.13, ffmpeg, .venv and the packages)
+        shell: pwsh
+        run: ./setup.ps1
+
+      - name: Tests of watch_video.py
+        run: .venv/bin/python tests/test_watch_video.py
+
+      - name: Tests of make_brief.py
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python tests/test_make_brief.py
+
+      - name: Tests of setup.ps1
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python tests/test_setup.py

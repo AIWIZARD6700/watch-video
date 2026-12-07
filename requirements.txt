@@ -15,7 +15,8 @@ pillow==13.0.0
 onnxruntime==1.31.1
 huggingface_hub==2.4.0
 tokenizers==0.23.3
-# GPU runtime for NVIDIA cards. Harmless without one: the tool falls back to the CPU.
-nvidia-cublas-cu12==12.9.2.10
-nvidia-cudnn-cu12==9.28.1.4
-nvidia-cuda-nvrtc-cu12==12.9.86
+# GPU runtime for NVIDIA cards, Windows only (a Mac has none, and these are not published for it). Harmless without
+# a card: the tool falls back to the CPU.
+nvidia-cublas-cu12==12.9.2.10; sys_platform == "win32"
+nvidia-cudnn-cu12==9.28.1.4; sys_platform == "win32"
+nvidia-cuda-nvrtc-cu12==12.9.86; sys_platform == "win32"

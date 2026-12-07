@@ -435,6 +435,8 @@ def probe(video):
 def resolve_library(arg):
     if arg:
         return Path(arg).expanduser().resolve(), False
+    if os.name != "nt":  # a Mac has no D: drive to wait for
+        return C_LIBRARY, False
     if Path("D:/").exists():
         return D_LIBRARY, False
     return C_LIBRARY, True  # D: not connected: C: copy, marked as waiting to move to D:
@@ -445,7 +447,16 @@ PID_IN_NAME = re.compile(r"^\.?watch-video-(?:stage-)?(\d+)(?:-|$)")
 
 def pid_alive(pid):
     """True while a process with this pid is running. Uses OpenProcess + GetExitCodeProcess; never os.kill(pid, 0),
-    which on Windows terminates the process. (A reused pid looks alive, so its old folder is kept: the safe direction.)"""
+    which on Windows terminates the process. (A reused pid looks alive, so its old folder is kept: the safe direction.)
+    On a Mac or Linux signal 0 is the standard probe: it checks the process and sends nothing."""
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True  # another user's process: it exists
+        return True
     import ctypes
     from ctypes import wintypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)

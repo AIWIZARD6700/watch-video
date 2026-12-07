@@ -3414,6 +3414,7 @@ class EveryFrameTest(unittest.TestCase):
         self.assertEqual(len(greys), 3, "no frame is judged after ffmpeg has failed")
         self.assertEqual(list(lib.iterdir()), [])
 
+    @unittest.skipUnless(os.name == "nt", "a Windows job object ties ffmpeg to the tool; a Mac has no such tie")
     def test_a_hard_kill_of_the_tool_ends_its_ffmpeg(self):
         lib = fresh("every-orphan")
         video = lavfi_video(lib / "still.mp4", "color=c=gray:s=320x180:r=30:d=1200")  # about 12 s of ffmpeg here
@@ -4530,10 +4531,14 @@ class PlaylistTest(unittest.TestCase):
     def test_a_junction_under_the_playlist_marker_is_skipped_and_nothing_is_written_into_its_target(self):
         lib, outside = fresh("pl-junction"), fresh("pl-junction-target")
         junction = lib / "2020-01-01 My list {playlist PLabc}"
-        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(outside)], capture_output=True)
-        if made.returncode or not junction.is_junction():
-            self.skipTest(f"a junction could not be made here (mklink exit {made.returncode})")
-        self.addCleanup(os.rmdir, junction)  # removes the junction itself, never its target
+        if os.name != "nt":  # a Mac has no junctions; a symbolic link is the same planted redirect
+            junction.symlink_to(outside, target_is_directory=True)
+            self.addCleanup(junction.unlink)  # removes the link itself, never its target
+        else:
+            made = subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(outside)], capture_output=True)
+            if made.returncode or not junction.is_junction():
+                self.skipTest(f"a junction could not be made here (mklink exit {made.returncode})")
+            self.addCleanup(os.rmdir, junction)  # removes the junction itself, never its target
         s, calls, err = self.run_list(lib, self.youtube(yt_entry(ID1)), "--playlist")
         folder = Path(s["playlist_folder"])
         self.assertNotEqual(folder, junction)

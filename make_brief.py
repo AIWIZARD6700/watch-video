@@ -869,6 +869,12 @@ def book_shape(head, tail, chapters, raw):
 # ---------- PDF ----------
 
 def find_edge():
+    if sys.platform == "darwin":  # Edge on a Mac: the same browser and print engine, in its app bundle
+        for apps in (Path("/Applications"), Path.home() / "Applications"):
+            path = apps / "Microsoft Edge.app" / "Contents" / "MacOS" / "Microsoft Edge"
+            if path.is_file():
+                return path
+        return None
     import winreg
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
@@ -906,6 +912,9 @@ def wait_for_edge(profile, deadline):
 def end_edge(profile):
     """Ends the Edge processes started on this profile, after a timeout (the launcher has long exited by then)."""
     try:
+        if os.name != "nt":  # matched on this run's own fresh profile folder, never the user's Edge
+            subprocess.run(["pkill", "-f", "--", f"--user-data-dir={profile}"], capture_output=True, timeout=30)
+            return
         subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", END_EDGE], capture_output=True,
                        timeout=30, env={**os.environ, "MAKE_BRIEF_PROFILE": str(profile)})
     except (OSError, subprocess.TimeoutExpired):
