@@ -454,8 +454,8 @@ def pid_alive(pid):
             os.kill(pid, 0)
         except ProcessLookupError:
             return False
-        except PermissionError:
-            return True  # another user's process: it exists
+        except (PermissionError, OverflowError):
+            return True  # another user's process, or a pid no process can have: kept, the safe direction
         return True
     import ctypes
     from ctypes import wintypes

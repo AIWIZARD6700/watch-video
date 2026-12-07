@@ -887,11 +887,17 @@ def find_edge():
     return None
 
 
+def profile_pattern(profile):
+    """pgrep and pkill read their pattern as an extended regex: the profile path is matched as the literal text it is."""
+    return "--user-data-dir=" + re.sub(r"([][.^$*+?(){}|\\])", r"\\\1", str(profile))
+
+
 def edge_holds(profile):
     """True while an Edge browser runs on this profile: it keeps `lockfile` open with no sharing and drops it at exit.
     Off Windows nothing holds a file that way, so a process whose command line names this fresh profile is looked for."""
     if os.name != "nt":
-        return subprocess.run(["pgrep", "-f", "--", f"--user-data-dir={profile}"], capture_output=True).returncode == 0
+        # 1 is "no such process"; an error from pgrep itself counts as held, so the profile is never removed under Edge
+        return subprocess.run(["pgrep", "-f", "--", profile_pattern(profile)], capture_output=True).returncode != 1
     try:
         os.close(os.open(profile / "lockfile", os.O_RDWR))
     except FileNotFoundError:
@@ -916,7 +922,7 @@ def end_edge(profile):
     """Ends the Edge processes started on this profile, after a timeout (the launcher has long exited by then)."""
     try:
         if os.name != "nt":  # matched on this run's own fresh profile folder, never the user's Edge
-            subprocess.run(["pkill", "-f", "--", f"--user-data-dir={profile}"], capture_output=True, timeout=30)
+            subprocess.run(["pkill", "-KILL", "-f", "--", profile_pattern(profile)], capture_output=True, timeout=30)
             return
         subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", END_EDGE], capture_output=True,
                        timeout=30, env={**os.environ, "MAKE_BRIEF_PROFILE": str(profile)})

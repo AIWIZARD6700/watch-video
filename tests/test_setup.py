@@ -236,8 +236,8 @@ class SetupTests(unittest.TestCase):
                 self.assertFalse(self.learn.exists())
 
     def test_learning_dir_with_a_dollar_sign_backtick_or_quote_is_refused(self):
-        cases = (("dollar sign", "a$b", "cannot contain a dollar sign or a backtick"),
-                 ("backtick", "a`b", "cannot contain a dollar sign or a backtick"),
+        cases = (("dollar sign", "a$b", "cannot contain a dollar sign, a backtick or a double quote"),
+                 ("backtick", "a`b", "cannot contain a dollar sign, a backtick or a double quote"),
                  ("double quote", 'a"b', "-LearningDir ends in a backslash before its closing quote"))
         for name, folder, message in cases:
             with self.subTest(name):
@@ -249,6 +249,20 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["claude home", "codex home"])
                 self.assertFalse((self.claude / "skills").exists())
                 self.assertFalse((self.claude / "CLAUDE.md").exists())
+
+    @unittest.skipIf(os.name == "nt", "Windows forbids a double quote in a folder name")
+    def test_a_tool_folder_with_a_double_quote_is_refused(self):
+        # its path goes into every quoted command line of the skill, where a quote would end the string early
+        tool = self.tmp / 'tool"; echo x; "'
+        tool.mkdir()
+        shutil.copy(SETUP, tool / "setup.ps1")
+        r = subprocess.run([POWERSHELL, "-NoProfile", "-File", str(tool / "setup.ps1"), "-SkipInstall", "-Agent", "both",
+                            "-ClaudeHome", str(self.claude), "-CodexHome", str(self.codex)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        flat = re.sub(r"\s*\n\s*\|\s?", " ", re.sub(r"\x1b\[[0-9;]*m", "", r.stdout + r.stderr))
+        self.assertNotEqual(r.returncode, 0, flat)
+        self.assertIn("cannot contain a dollar sign, a backtick or a double quote", flat)
+        self.assertFalse((self.claude / "skills").exists())
 
     def test_a_learning_dir_that_cannot_be_made_stops_setup_before_the_skill(self):
         (self.tmp / "a file").write_bytes(b"")

@@ -44,8 +44,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: .venv/bin/python tests/test_setup.py
 
+      # Pushes only (they need write access): a pull request, a fork's included, never writes the 3 GB cache.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         with:
           path: ~/.cache/huggingface/hub
           key: whisper-large-v3-${{ runner.os }}-${{ runner.arch }}

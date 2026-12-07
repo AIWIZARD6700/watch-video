@@ -422,6 +422,8 @@ class PureFunctionTest(unittest.TestCase):
     def test_pid_alive_sees_this_process_and_not_a_finished_one(self):
         self.assertTrue(wv.pid_alive(os.getpid()))
         self.assertFalse(wv.pid_alive(dead_pid()))
+        if os.name != "nt":  # a folder name can carry a pid too big for os.kill; kept, and the sweep does not crash
+            self.assertTrue(wv.pid_alive(2**40))
 
     def test_sweep_keeps_old_folders_of_running_pids_and_removes_those_of_dead_pids(self):
         root = fresh("sweep-pid")

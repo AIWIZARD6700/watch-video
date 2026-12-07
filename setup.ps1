@@ -47,7 +47,7 @@ if ($LearningDir) {
     if ($LearningDir.Length -gt 3) { $LearningDir = $LearningDir.TrimEnd([IO.Path]::DirectorySeparatorChar) }
 }
 # The paths are written into a quoted command line or a code span in the skill, where these two characters would be expanded or break it.
-if ("$root|$Library|$LearningDir" -match '[$`]') { throw 'The tool folder, -Library and -LearningDir cannot contain a dollar sign or a backtick. Move the folder or choose another path.' }
+if ("$root|$Library|$LearningDir" -match '[$`"]') { throw 'The tool folder, -Library and -LearningDir cannot contain a dollar sign, a backtick or a double quote. Move the folder or choose another path.' }
 $agents = @()
 if ($Agent -eq 'both') { $agents = 'claude', 'codex' } elseif ($Agent -ne 'none') { $agents = , $Agent }
 if ($Pointer -and -not ($LearningDir -and $agents)) { throw '-Pointer needs -LearningDir and -Agent claude, codex or both: the line it adds names that agent''s craft index in the learning folder.' }
