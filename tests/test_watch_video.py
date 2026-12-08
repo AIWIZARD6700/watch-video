@@ -23,6 +23,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -1586,6 +1587,23 @@ class PipelineTest(unittest.TestCase):
             code, out, err = run_main(str(STATIC), "--library", str(lib))
         self.assertEqual(code, 1)
         self.assertEqual(list(lib.iterdir()), [])
+
+    @unittest.skipIf(os.name == "nt", "a stop signal is a Mac and Linux matter: Windows ends a process without one")
+    def test_a_run_stopped_by_a_signal_still_deletes_its_temp_and_stage_folders(self):
+        # a plain kill (SIGTERM) or a closed terminal (SIGHUP) ended Python without running its finally blocks
+        lib = fresh("stopped-by-signal")
+        before = temp_leftovers()
+        p = subprocess.Popen([sys.executable, str(SCRIPT), str(SPEECH), "--library", str(lib)],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        stage = lib / f"{wv.STAGE_PREFIX}{p.pid}"
+        deadline = time.time() + 120
+        while not stage.exists() and p.poll() is None and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(stage.exists(), "the run reached its stage folder")
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(timeout=120), 128 + signal.SIGTERM)
+        self.assertEqual(list(lib.iterdir()), [])
+        self.assertEqual(temp_leftovers() - before, set())
 
     # item 11
     def test_temp_cleanup_failure_warns_but_still_succeeds(self):
@@ -3885,6 +3903,7 @@ class StretchTest(unittest.TestCase):
         self.assertFalse(any(o.get("skip_download") or o.get("getcomments") for _, _, o in calls))
         self.assertEqual(json.loads(out.strip().splitlines()[-1])["stretch"]["frames_captured"], 4)
 
+    @unittest.skipUnless(os.name == "nt", "the 260-character path limit is Windows'; a Mac and Linux allow longer paths")
     def test_the_longest_path_is_refused_before_the_download(self):
         lib = fresh("stretch-long-path")
         info = {**GOOD_INFO, "channel": "C" * 40, "title": "T" * 80}  # the folder name at its longest
@@ -3904,6 +3923,7 @@ class StretchTest(unittest.TestCase):
         self.assertEqual(tree_snapshot(folder), before)
         self.assertEqual([p.name for p in lib.iterdir()], [folder.name])
 
+    @unittest.skipUnless(os.name == "nt", "the 260-character path limit is Windows'; a Mac and Linux allow longer paths")
     def test_the_path_check_counts_the_backup_of_an_earlier_copy(self):
         lib = fresh("stretch-backup-path")
         name = "09 stretch 00h00m01s000 to 00h00m02s000 at 2 fps"
@@ -3930,6 +3950,7 @@ class StretchTest(unittest.TestCase):
         self.assertEqual([kind for kind, _, _ in calls], ["extract"])
         self.assertEqual(tree_snapshot(folder), before)
 
+    @unittest.skipUnless(os.name == "nt", "the 260-character path limit is Windows'; a Mac and Linux allow longer paths")
     def test_the_path_check_counts_windows_units_so_an_emoji_title_is_refused(self):
         lib = fresh("stretch-emoji-path")
         info = {**GOOD_INFO, "title": "\U0001F600" * 45}  # each emoji is one Python character and two UTF-16 units
@@ -3948,6 +3969,20 @@ class StretchTest(unittest.TestCase):
         self.assertEqual(code, 1, err)
         self.assertIn(f"error: the stretch's longest path would be {units} characters, more than the 259", err)
         self.assertEqual([kind for kind, _, _ in calls], ["extract"])
+
+    @unittest.skipIf(os.name == "nt", "Windows keeps its 260-character path limit, which the three tests above check")
+    def test_off_windows_a_stretch_deeper_than_the_windows_limit_is_taken(self):
+        lib = fresh("stretch-long-path-posix")
+        info = {**GOOD_INFO, "channel": "C" * 40, "title": "T" * 80}  # the folder name at its longest
+        with mock.patch("yt_dlp.YoutubeDL", fake_ydl(info)):
+            code, out, err = run_main(LINK, "--library", str(lib))
+            self.assertEqual(code, 0, err)
+            code, out, err = run_main(LINK, "--library", str(lib), "--stretch", "1", "2", "--rate", "2")
+        self.assertEqual(code, 0, err)
+        s = json.loads(out.strip().splitlines()[-1])
+        deepest = Path(s["folder"]) / s["stretch"]["folder"] / "sheets" / wv.SET_ASIDE_DIR
+        self.assertTrue(deepest.is_dir())
+        self.assertGreater(len(str(deepest)) + 20, 259)
 
     def test_an_end_past_the_length_is_no_upper_bound(self):
         huge = "1" + "0" * 20  # 21 digits: passed to ffmpeg's trim it is refused as too large
@@ -4670,7 +4705,8 @@ class PlaylistTest(unittest.TestCase):
         for name in ("00 playlist.md", "playlist.json"):
             path = folder / name
             self.assertTrue(path.is_file())
-            self.assertLessEqual(len(str(path).encode("utf-16-le")) // 2 + 30, wv.MAX_PATH, "room for a temp name too")
+            if os.name == "nt":  # the limit is Windows'; a Mac and Linux allow longer paths
+                self.assertLessEqual(len(str(path).encode("utf-16-le")) // 2 + 30, wv.MAX_PATH, "room for a temp name too")
 
     def test_a_shells_active_characters_never_reach_a_folder_name(self):
         hostile, kept = "a$(Start-Process calc) `b' 100% ’c”", "a(Start-Process calc) b 100 c"

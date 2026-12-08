@@ -405,6 +405,15 @@ class MakeBriefTest(unittest.TestCase):
                       "can: run again with --docx", err)
         self.assertFalse(page.with_suffix(".pdf").exists())
 
+    def test_on_linux_edge_is_looked_for_on_the_path_and_the_windows_registry_is_never_read(self):
+        # winreg exists only on Windows: on Linux the import ended every Edge lookup with ModuleNotFoundError
+        found = {"microsoft-edge-stable": None, "microsoft-edge": "/usr/bin/microsoft-edge"}
+        with (mock.patch.object(mb.sys, "platform", "linux"), mock.patch.dict(sys.modules, {"winreg": None}),
+              mock.patch.object(mb.shutil, "which", side_effect=found.get)):
+            self.assertEqual(mb.find_edge(), Path("/usr/bin/microsoft-edge"))
+            found["microsoft-edge"] = None
+            self.assertIsNone(mb.find_edge())
+
     def test_edge_prints_the_page_to_a_pdf_holding_the_cyrillic_text_and_no_local_path(self):
         if mb.find_edge() is None:
             self.skipTest("Microsoft Edge is not installed on this machine, so the PDF cannot be made here")

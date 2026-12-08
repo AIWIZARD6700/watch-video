@@ -875,6 +875,12 @@ def find_edge():
             if path.is_file():
                 return path
         return None
+    if sys.platform != "win32":  # Linux: Microsoft's Edge package puts its launcher on the PATH; winreg is Windows only
+        for name in ("microsoft-edge-stable", "microsoft-edge"):
+            found = shutil.which(name)
+            if found:
+                return Path(found)
+        return None
     import winreg
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:

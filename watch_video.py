@@ -200,11 +200,11 @@ Assumptions (named here so nobody has to dig):
   EVERY_STOP_FREE; the C: fallback has the same floors. 07 and 08 are swapped in only by an every-frame run; a normal
   run leaves them as they are and its README names them. Known limits: the test compares grey half-size copies, so a
   change of colour alone or a change under about 2 pixels is set aside with its run; a set-aside frame of a link is
-  gone after the run (the video is not kept); a killed every-frame run leaves its stage, which may be large, until a
+  gone after the run (the video is not kept); an every-frame run killed hard (any kill on Windows, SIGKILL elsewhere) leaves its stage, which may be large, until a
   later run sweeps it after STALE_HOURS.
 - A stretch (--stretch START END --rate R; parse_stretch, every_frame_frames, capture_stretch). One part of a video
   that already has a folder from a normal run: refused before anything is fetched (a link's id is computed right after
-  extract_info, a local file's from its hash) when there is none, or when its longest path would pass MAX_PATH. Once
+  extract_info, a local file's from its hash) when there is none, or on Windows when its longest path would pass MAX_PATH. Once
   the video is read, it is refused when its length differs by more than 1 s from the length in the folder's
   transcript.json. A stretch run fetches the video only, never transcribes, never runs the normal pass and never
   copies the source; it cuts the stretch with a select bound on the whole video's timeline (never trim, which rounds
@@ -231,7 +231,7 @@ Assumptions (named here so nobody has to dig):
   after everything succeeded; the earlier outputs wait in a private .watch-video-old-<pid>-<random> folder inside the
   video folder until the swap succeeded (a run deletes only the backup it made; any other .watch-video-old-* folder is
   left alone with a warning). A failed first run removes the video folder it created only if it is empty. Temp folders are named watch-video-<pid>-* and stage folders .watch-video-stage-<pid>. A run killed
-  mid-way leaves them behind; the next run deletes ones older than STALE_HOURS whose pid is no longer running.
+  hard mid-way (any kill on Windows, SIGKILL elsewhere; SIGTERM and SIGHUP exit through cleanup) leaves them behind; the next run deletes ones older than STALE_HOURS whose pid is no longer running.
   Reused-pid corner: a dead run's folder whose pid was reused by another process is kept (never wrongly deleted).
 - Two overlapping runs of the same video are not supported and can leave a mix of both runs' outputs. Nor are two
   overlapping runs of one playlist: they write one playlist.json and can fetch the same entry at once.
@@ -247,6 +247,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import site
 import socket
 import subprocess
@@ -344,7 +345,7 @@ STRETCH_NAME_RE = re.compile(r"09 stretch \d{2,}h\d\dm\d\ds\d{3} to (?:\d{2,}h\d
                              r"at (?:every frame|\d+(?:\.\d{1,3})? fps)", re.ASCII)
 TIME_FORMS = [re.compile(p + r"(?:\.(\d{1,3}))?", re.ASCII) for p in (r"(\d+)", r"(\d{1,2}):(\d\d)", r"(\d+):(\d\d):(\d\d)")]
 RATE_RE = re.compile(r"(\d+)(?:\.(\d{1,3}))?", re.ASCII)
-MAX_PATH = 259  # long paths are off on this machine: a path of 260 characters or more cannot be opened
+MAX_PATH = 259  # Windows with long paths off: a path of 260 characters or more cannot be opened
 STRETCH_DECODE_PAD = 2  # seconds past a stretch's end where its decode is ended; trim's rounding is far smaller
 SET_ASIDE_DIR = "set aside"  # inside 08: one tile per run of set-aside frames
 FRAME_SCALE = "scale=min(1920\\,iw):-2"
@@ -2436,7 +2437,7 @@ def process(args, library, fallback, tmp, origin=None, position=None, reuse=None
         # in UTF-16 units, as Windows counts its limit: an emoji is one Python character and two units
         longest = max(len(str(d / stretch["name"] / "sheets" / SET_ASIDE_DIR).encode("utf-16-le")) // 2
                       for d in homes) + 20
-        if longest > MAX_PATH:  # + 20: a separator and a 19 character tile name, such as 01h00m00s000_12.jpg
+        if os.name == "nt" and longest > MAX_PATH:  # + 20: a separator and a 19 character tile name (01h00m00s000_12.jpg)
             raise WatchError(f"the stretch's longest path would be {longest} characters, more than the {MAX_PATH} "
                              f"Windows allows here; use a library folder with a shorter path")
 
@@ -2850,4 +2851,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if os.name != "nt":  # a plain kill or a closed terminal ends Python without its finally blocks: leave through them
+        for stop in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(stop, lambda signum, frame: sys.exit(128 + signum))
     sys.exit(main())
