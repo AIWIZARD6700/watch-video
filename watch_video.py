@@ -476,13 +476,15 @@ def pid_alive(pid):
 
 def sweep_stale(root, pattern, hours=STALE_HOURS):
     """Delete folders under root matching pattern that were last touched more than `hours` ago (killed runs).
-    A folder whose name carries the pid of a running process belongs to a live run and is never deleted: its mtime
-    does not move while Whisper works, so age alone would let a second run delete a long first run's folders."""
+    Only a folder named with a pid, as the tool names its own, is swept: any other (a clone unzipped as
+    watch-video-main) is never deleted. One whose pid is running belongs to a live run and is never deleted either:
+    its mtime does not move
+    while Whisper works, so age alone would let a second run delete a long first run's folders."""
     cutoff = time.time() - hours * 3600
     for d in Path(root).glob(pattern):
         try:
             m = PID_IN_NAME.match(d.name)
-            if m and pid_alive(int(m.group(1))):
+            if not m or pid_alive(int(m.group(1))):
                 continue
             if d.is_dir() and d.stat().st_mtime < cutoff:
                 shutil.rmtree(d, ignore_errors=True)

@@ -29,7 +29,7 @@ Each video gets its own full watch and its own notes (SKILL.md steps 1 to 3) bef
 
 ## 3. Write the brief
 
-Folder: where the user says. Otherwise `briefs\YYYY-MM-DD - <topic>` in the folder you are working in. `<topic>` is the topic with `\ / : * ? " < > |` removed, for the folder and the files. The folder holds:
+Folder: where the user says. Otherwise `briefs\YYYY-MM-DD - <topic>` in the folder you are working in. `<topic>` is the topic with the characters `\ / : * ? " < > | ' %`, the dollar sign, the backtick, the curly quotation marks (U+2018 to U+201E) and control characters removed, for the folder and the files. The folder holds:
 
 - `<topic>.md` instead of the page and the file below, only when the user asked for Markdown.
 - `<topic>.html`: the working page the brief is written in; the file the user receives takes the same name.

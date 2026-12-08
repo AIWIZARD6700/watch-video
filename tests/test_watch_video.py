@@ -553,19 +553,22 @@ class PureFunctionTest(unittest.TestCase):
         self.assertGreater(rgb.getpixel((160, 150))[1], 200, "the square sits in the middle of the tile")
         self.assertLess(max(rgb.getpixel((10, 150))), 30, "with black beside it, not stretched across")
 
-    def test_sweep_stale_removes_old_watch_video_folders_only(self):
+    def test_sweep_stale_removes_old_folders_of_dead_runs_only(self):
         root = fresh("sweep")
-        old, young, other = root / "watch-video-old", root / "watch-video-fresh", root / "unrelated-old"
-        for d in (old, young, other):
+        dead = dead_pid()
+        old, young, other = root / f"watch-video-{dead}-old", root / f"watch-video-{dead}-new", root / "unrelated-old"
+        theirs = root / "watch-video-main"  # no pid in the name, so not the tool's: a clone unzipped in Temp
+        for d in (old, young, other, theirs):
             d.mkdir()
             (d / "video.mp4").write_bytes(b"x")
         four_hours_ago = time.time() - 4 * 3600
-        for d in (old, other):
+        for d in (old, other, theirs):
             os.utime(d, (four_hours_ago, four_hours_ago))
         wv.sweep_stale(root, "watch-video-*")
         self.assertFalse(old.exists())
         self.assertTrue(young.exists())
         self.assertTrue(other.exists())
+        self.assertTrue(theirs.exists(), "a folder whose name carries no pid is never the tool's to delete")
 
     def test_model_lookup_tries_the_local_cache_first(self):
         with mock.patch("faster_whisper.utils.download_model", return_value="cached-path") as dm:
@@ -4687,6 +4690,14 @@ class PlaylistTest(unittest.TestCase):
         old = lib / "2020-01-01 C$h - a$b `c' 5% [zzzOLD12345]"  # a folder made before these were dropped
         old.mkdir()
         self.assertEqual(wv.find_existing(lib, "zzzOLD12345"), old)
+
+    def test_a_briefs_and_a_ledgers_name_rules_drop_a_shells_active_characters(self):
+        # a brief's topic can come from a video's title, and its path goes inside double quotes in the make_brief
+        # command, where PowerShell runs $(...): the agent's rules must drop what clean() drops
+        rule = ("the dollar sign, the backtick, the curly quotation marks (U+2018 to U+201E) and control characters "
+                "removed")
+        for name in ("BRIEF.md", "MODEL-LEARNING.md"):
+            self.assertTrue(rule in " ".join((TOOL / "skill" / name).read_text("utf-8").split()), name)
 
 
 class PlaylistSiteTest(unittest.TestCase):
