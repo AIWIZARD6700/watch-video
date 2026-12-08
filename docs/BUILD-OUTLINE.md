@@ -9,7 +9,7 @@ This is the outline of a working setup, written so someone else can rebuild it. 
 
 It was built and is used with Claude Code on Windows 11 with an NVIDIA GPU. Nothing in the design depends on Claude; any coding agent that can run a command and open images can use it.
 
-What this file is not: it is not the code. The script is one Python file of about 2,800 lines with a test file of 279 tests, and a second script of about 1,540 lines, `make_brief.py`, turns a brief into a PDF or Word file, or a playlist's chapters into a book (56 tests, described at the end of Part 1). This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
+What this file is not: it is not the code. The script is one Python file of about 2,800 lines with a test file of 281 tests, and a second script of about 1,540 lines, `make_brief.py`, turns a brief into a PDF or Word file, or a playlist's chapters into a book (56 tests, described at the end of Part 1). This outline is detailed enough for an agent to rebuild both, and Part 5 says how. If the owner sends you the two files as well, use them and treat this as the manual.
 
 ---
 

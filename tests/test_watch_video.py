@@ -4699,6 +4699,18 @@ class PlaylistTest(unittest.TestCase):
         for name in ("BRIEF.md", "MODEL-LEARNING.md"):
             self.assertTrue(rule in " ".join((TOOL / "skill" / name).read_text("utf-8").split()), name)
 
+    def test_a_video_notes_name_is_cleaned_by_the_ledgers_folder_name_rule(self):
+        # the note's name comes from the site's channel and title, as the ledger folder's does
+        skill = " ".join((TOOL / "skill" / "SKILL.md").read_text("utf-8").split())
+        self.assertTrue("the channel and the title cleaned and cut as `MODEL-LEARNING.md` section 3's folder-name "
+                        "rule says" in skill)
+
+    def test_a_link_holding_a_shells_active_characters_is_not_run(self):
+        # the link goes inside double quotes in the run command, where PowerShell and bash expand $ and the backtick
+        skill = " ".join((TOOL / "skill" / "SKILL.md").read_text("utf-8").split())
+        self.assertTrue("when it holds a dollar sign, a backtick or a double quote, run nothing and tell the user why"
+                        in skill)
+
 
 class PlaylistSiteTest(unittest.TestCase):
     """--list-playlist and --playlist through the real yt-dlp against the local test site (AnySiteTest's rules)."""

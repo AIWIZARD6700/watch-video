@@ -17,6 +17,8 @@ Run it in the background, because a long video takes minutes. This is the PowerS
 
     [Console]::OutputEncoding = [Text.Encoding]::UTF8; & "{{PYTHON}}" "{{SCRIPT}}" "<video link or file path>"{{LIBRARY_ARG}}
 
+Before running a command that carries the user's link or path, here or in `PLAYLIST.md`, look at the link or path: when it holds a dollar sign, a backtick or a double quote, run nothing and tell the user why, because inside the double quotes the shell would read those characters as part of a command.
+
 It accepts one https video link from any public site, or one local video file. The last line it prints is one JSON summary: folder, title, channel, video_id, posted_utc, duration_seconds, frames_kept, frames_dropped_as_duplicates (every dropped frame), frames_by_kind, thinned_stretches, description_chars, chapters, view_count, like_count, tags, comments, pinned_comment, has_speech, language, language_probability, languages_heard (the three top-scoring languages, [code, score] pairs, each averaged over the language windows), language_check (how the language was picked: windows, how many of the 8 windows spread across the speech heard each language; decided_by, windows, captions or opening; opening, the first check's pick; null with no speech), captions_found, transcription_device, library_fallback, source_kept, index_text (uploader, transcript or none: the text the index follows), voice_filter (default, lowered or null with no audio), voice_filter_kept_seconds, transcript_lines, caption_lines, caption_language, text_warning, language_warning, every_frame_estimate (each figure rough: frames, storage_bytes before identical frames are set aside, sheets, seconds_at_least for the capture alone; null when the video reports no frame rate), every_frame (null on a normal run; after an every-frame run: frames_decoded, kept, set_aside, set_aside_runs, renamed, storage_bytes, sheets, set_aside_sheets). A non-zero exit prints one line saying why, a certificate failure included: report that line as it is and stop, and never work around it. Add `--system-certs` only when the user says their network uses its own certificates.
 
 The commands `PLAYLIST.md` uses, in the same form:
@@ -97,7 +99,7 @@ Images fill your context quickly. Write notes to disk as you go, so a context re
 
 ## 3. Write the notes
 
-If the knowledge home (or, with none set, the working folder) has an `AGENTS.md` that sets out a learning workflow, write the notes its way and leave `05 notes.md` as headings; in a Model learning run its video note points to the ledger. A video note in a learning workflow is named `<posted date> - <channel> - <title>.md`, the date from the README's Posted line, unless the workflow names another form. Otherwise fill in `05 notes.md` in the video folder, keeping its five headings:
+If the knowledge home (or, with none set, the working folder) has an `AGENTS.md` that sets out a learning workflow, write the notes its way and leave `05 notes.md` as headings; in a Model learning run its video note points to the ledger. A video note in a learning workflow is named `<posted date> - <channel> - <title>.md`, the date from the README's Posted line and the channel and the title cleaned and cut as `MODEL-LEARNING.md` section 3's folder-name rule says, unless the workflow names another form. Otherwise fill in `05 notes.md` in the video folder, keeping its five headings:
 
 - Summary. What the video is about, in a few sentences.
 - What I learned. The methods and claims in order, each with its time.
