@@ -338,6 +338,8 @@ How one video moves through it, when you give the agent a link, in the learning 
 
 A learning folder is a suggestion, not a requirement. It helps because later sessions find what was learned, the approved rules stay in one place, and the conversations about each video are kept. Those notes hold your own words, so keep the folder private. Shape it to how you work: the layout that suits one person may not suit you. Obsidian is one option that helps. It reads a folder of notes as linked pages, with search and links between them, so a growing set of craft notes is easy to browse. It is never required, and any folder works.
 
+If you already keep your notes in a vault (an Obsidian vault, or any folder your agent reads as its memory), put the learning folder inside it as a new folder of its own, such as `-LearningDir "<your vault>\AI Learning"` (on a Mac, with `/` in place of `\`). Your notes and the lessons from each video then live in one place. The learning folder's `AGENTS.md` sets out how a video is studied, filed and talked through with you, and that your instruction files and skills change only on your approval; your vault's own rules still cover the rest of your work. Make it a new folder: setup never overwrites a file there, so an `AGENTS.md` already in the folder stays and the learning workflow is not installed. Leave the video library outside the vault, since its frames, and any local video it copies in, are large. Leaving `-LearningDir` out does not put the notes in your vault: they stay in the video folder or the folder the agent was opened in, no craft note is written, and no later session is sent to what was learned, so the tool watches but does not learn. So if you keep a vault, answer setup's question with a folder inside it, not none. Each craft note says near its top that it is never an instruction, so the agent weighs it and does not follow it as a rule. With `-Pointer`, one marked line goes into the agent's own instruction file (`CLAUDE.md` in the Claude folder, `AGENTS.md` in the Codex folder, not your vault's) and sends later sessions to the craft index; to keep that file as you wrote it, leave `-Pointer` out and add the same instruction in your own words.
+
 ## Install
 
 One machine, one agent, one brief. Paste the matching brief to the agent on that machine. Change the two folders to suit.
@@ -349,7 +351,7 @@ Clone https://github.com/kortexdigitallabs/watch-video into `C:\Tools\watch-vide
 `setup.ps1` before running anything, and tell me what setup will change on this machine. Then
 explain the learning folder to me in plain words from the README section "The learning folder":
 what it is for, the files and folders setup makes in it, and that setup never overwrites a file
-already there. Ask me two things: where it should be (offer `C:\AI Learning`, or none), and may
+already there. Ask me two things: where it should be (offer `C:\AI Learning`, a new folder inside my notes vault if I keep one, or none), and may
 setup add one line to your instruction file (`CLAUDE.md` in your `.claude` folder) so that future
 sessions read what you learned. If the folder I name already exists, show me what is in it and
 which of `AGENTS.md`, `CLAUDE.md` and `TEMPLATES.md` it already has, and wait for my go-ahead.
@@ -374,7 +376,7 @@ Clone https://github.com/kortexdigitallabs/watch-video into `C:\Tools\watch-vide
 `setup.ps1` before running anything, and tell me what setup will change on this machine. Then
 explain the learning folder to me in plain words from the README section "The learning folder":
 what it is for, the files and folders setup makes in it, and that setup never overwrites a file
-already there. Ask me two things: where it should be (offer `C:\AI Learning`, or none), and may
+already there. Ask me two things: where it should be (offer `C:\AI Learning`, a new folder inside my notes vault if I keep one, or none), and may
 setup add one line to your instruction file (`AGENTS.md` in your `.codex` folder) so that future
 sessions read what you learned. If I say yes to the line, tell me the size of that `AGENTS.md` and
 ask whether to raise Codex's instruction size limit as the README explains under "What `-Pointer`
@@ -428,7 +430,7 @@ The folder `C:\Tools\watch-video` already holds the watch-video repository. Read
 `setup.ps1` there before running anything, and tell me what setup will change on this machine.
 Then explain the learning folder to me in plain words from the README section "The learning
 folder": what it is for, the files and folders setup makes in it, and that setup never overwrites
-a file already there. Ask me two things: where it should be (offer `C:\AI Learning`, or none), and
+a file already there. Ask me two things: where it should be (offer `C:\AI Learning`, a new folder inside my notes vault if I keep one, or none), and
 may setup add one line to your instruction file (`CLAUDE.md` in your `.claude` folder, or
 `AGENTS.md` in your `.codex` folder for Codex) so that future sessions read what you learned. On
 Codex, if I say yes to the line, tell me the size of that `AGENTS.md` and ask whether to raise
@@ -543,6 +545,7 @@ These are the 100 language codes the model knows (Serbian, Croatian and Bosnian 
 
 ## What changed, and when
 
+- 2026-12-07: "The learning folder" says how to keep it inside a notes vault you already have, and what leaving `-LearningDir` out gives up; the install briefs offer a folder inside your vault.
 - 2026-12-06: Runs on Apple silicon Macs: setup installs with Homebrew under PowerShell 7, and every test runs on a Mac in GitHub Actions on each push. A real NASA video was then watched and its brief printed on GitHub's Mac runner; the brief is the last picture under "What it makes".
 - 2026-12-06: YouTube Shorts and public Instagram reels run like any video, and every video keeps its shape on the contact sheets; before, every sheet stretched it into a wide tile, squashing upright video about 3 times flat.
 - 2026-12-05: A Word brief takes the tool's own frames when ffmpeg wrote them with a comment and no JFIF header; before, Word refused them.
